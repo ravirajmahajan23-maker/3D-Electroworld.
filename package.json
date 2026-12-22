@@ -1,3 +1,4 @@
+
 {
   "name": "3d-electro-world",
   "private": true,
@@ -11,6 +12,7 @@
   "dependencies": {
     "@react-three/drei": "latest",
     "@react-three/fiber": "^9.8.2",
+    "@supabase/supabase-js": "^2.0.0",
     "lucide-react": "latest",
     "react": "latest",
     "react-dom": "latest",
