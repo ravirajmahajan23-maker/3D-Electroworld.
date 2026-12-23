@@ -1055,7 +1055,7 @@ function AccessPage({ onHome }) {
         );
       }
 
-      // STEP 5: LOAD PROTECTED DASHBOARD FROM EDGE FUNCTION
+            // STEP 5: LOAD PROTECTED DASHBOARD
 
       const {
         data: dashboard,
@@ -1065,8 +1065,24 @@ function AccessPage({ onHome }) {
       });
 
       if (dashboardError) {
+        let detail = dashboardError.message;
+
+        if (dashboardError.context?.json) {
+          try {
+            const responseBody =
+              await dashboardError.context.json();
+
+            detail =
+              responseBody?.error ||
+              responseBody?.message ||
+              detail;
+          } catch {
+            // Keep the original error message.
+          }
+        }
+
         throw new Error(
-          `Dashboard loading failed: ${dashboardError.message}`
+          `Dashboard loading failed: ${detail}`
         );
       }
 
