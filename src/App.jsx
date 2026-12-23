@@ -8,7 +8,6 @@ import {
   BookOpen,
   CheckCircle2,
   CircuitBoard,
-  Cpu,
   Eye,
   LockKeyhole,
   Menu,
@@ -514,20 +513,19 @@ function AccessCard({
 }
 
 // --------------------------------------------------
-// ACCESS PAGE
-// --------------------------------------------------
-// --------------------------------------------------
 // SYSTEM DIRECTOR DASHBOARD
 // --------------------------------------------------
 
-function DirectorDashboard({ data, onLogout }) {
+function DirectorDashboard({ data, onLogout, busy }) {
   const [search, setSearch] = useState('');
 
   const teachers = data?.teachers || [];
   const counts = data?.counts || {};
 
   const filteredTeachers = teachers.filter((teacher) => {
-    const query = search.toLowerCase();
+    const query = search.trim().toLowerCase();
+
+    if (!query) return true;
 
     return (
       teacher.name?.toLowerCase().includes(query) ||
@@ -537,8 +535,8 @@ function DirectorDashboard({ data, onLogout }) {
     );
   });
 
-  const formatDate = (value) => {
-    if (!value) return 'No login recorded';
+  const formatDate = (value, fallback = 'Unavailable') => {
+    if (!value) return fallback;
 
     const date = new Date(value);
 
@@ -576,6 +574,8 @@ function DirectorDashboard({ data, onLogout }) {
     { label: 'Disabled', value: counts.disabled ?? 0 },
   ];
 
+  const recentLogins = data?.recentLogins || [];
+
   return (
     <main
       style={{
@@ -586,6 +586,8 @@ function DirectorDashboard({ data, onLogout }) {
       }}
     >
       <div style={{ maxWidth: '1250px', margin: '0 auto' }}>
+        {/* DASHBOARD HEADER */}
+
         <header
           style={{
             display: 'flex',
@@ -622,19 +624,23 @@ function DirectorDashboard({ data, onLogout }) {
           <button
             type="button"
             onClick={onLogout}
+            disabled={busy}
             style={{
-              background: '#a91e35',
+              background: busy ? '#555b66' : '#a91e35',
               color: '#fff',
               border: 0,
               borderRadius: '7px',
               padding: '11px 18px',
-              cursor: 'pointer',
+              cursor: busy ? 'not-allowed' : 'pointer',
               fontWeight: 600,
+              opacity: busy ? 0.7 : 1,
             }}
           >
-            Log out
+            {busy ? 'Logging out...' : 'Log out'}
           </button>
         </header>
+
+        {/* PLATFORM OVERVIEW */}
 
         <h2 style={{ fontSize: '18px', marginBottom: '16px' }}>
           Platform overview
@@ -667,6 +673,8 @@ function DirectorDashboard({ data, onLogout }) {
           ))}
         </div>
 
+        {/* TEACHER MANAGEMENT */}
+
         <section style={{ marginBottom: '34px' }}>
           <div
             style={{
@@ -687,6 +695,7 @@ function DirectorDashboard({ data, onLogout }) {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search teachers..."
+              aria-label="Search teachers"
               style={{
                 width: 'min(100%, 300px)',
                 padding: '11px 13px',
@@ -744,11 +753,11 @@ function DirectorDashboard({ data, onLogout }) {
                     }}
                   >
                     <td style={{ padding: '14px 12px' }}>
-                      {teacher.name}
+                      {teacher.name || 'Unnamed Teacher'}
                     </td>
 
                     <td style={{ padding: '14px 12px' }}>
-                      {teacher.email}
+                      {teacher.email || 'Unavailable'}
                     </td>
 
                     <td
@@ -769,20 +778,26 @@ function DirectorDashboard({ data, onLogout }) {
                           textTransform: 'capitalize',
                         }}
                       >
-                        {teacher.status}
+                        {teacher.status || 'Unknown'}
                       </span>
                     </td>
 
                     <td style={{ padding: '14px 12px' }}>
-                      {formatDate(teacher.registeredAt)}
+                      {formatDate(
+                        teacher.registeredAt,
+                        'Unavailable'
+                      )}
                     </td>
 
                     <td style={{ padding: '14px 12px' }}>
-                      {formatDate(teacher.lastLogin)}
+                      {formatDate(
+                        teacher.lastLogin,
+                        'No login recorded'
+                      )}
                     </td>
 
                     <td style={{ padding: '14px 12px' }}>
-                      {teacher.totalLogins}
+                      {teacher.totalLogins ?? 0}
                     </td>
                   </tr>
                 ))}
@@ -806,19 +821,21 @@ function DirectorDashboard({ data, onLogout }) {
           </div>
         </section>
 
+        {/* RECENT LOGIN ACTIVITY */}
+
         <section>
           <h2 style={{ fontSize: '18px', marginBottom: '16px' }}>
             Recent login activity
           </h2>
 
           <div style={cardStyle}>
-            {(data?.recentLogins || []).length === 0 ? (
+            {recentLogins.length === 0 ? (
               <p style={{ color: '#9ba9ba' }}>
                 No teacher login activity recorded yet.
               </p>
             ) : (
               <div style={{ display: 'grid', gap: '13px' }}>
-                {data.recentLogins.map((login, index) => {
+                {recentLogins.map((login, index) => {
                   const teacher = teachers.find(
                     (item) => item.id === login.teacher_id
                   );
@@ -852,7 +869,12 @@ function DirectorDashboard({ data, onLogout }) {
                         </div>
                       </div>
 
-                      <div style={{ color: '#aebaca', fontSize: '11px' }}>
+                      <div
+                        style={{
+                          color: '#aebaca',
+                          fontSize: '11px',
+                        }}
+                      >
                         {formatDate(login.login_time)}
                         {' · '}
                         {login.login_method || 'password'}
@@ -864,6 +886,8 @@ function DirectorDashboard({ data, onLogout }) {
             )}
           </div>
         </section>
+
+        {/* DASHBOARD FOOTER */}
 
         <footer
           style={{
@@ -879,6 +903,11 @@ function DirectorDashboard({ data, onLogout }) {
     </main>
   );
 }
+
+// --------------------------------------------------
+// ACCESS PAGE
+// --------------------------------------------------
+
 function AccessPage({ onHome }) {
   // TEACHER STATES
 
@@ -900,6 +929,10 @@ function AccessPage({ onHome }) {
 
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // DASHBOARD STATE
+
+  const [dashboardData, setDashboardData] = useState(null);
 
   // ------------------------------------------------
   // COMMON NOTICE FUNCTION
@@ -976,6 +1009,7 @@ function AccessPage({ onHome }) {
 
         setDirectorMode('login');
         setDirectorSetupCode('');
+        setDirectorPassword('');
 
         setNotice(
           setupData.message ||
@@ -1021,19 +1055,75 @@ function AccessPage({ onHome }) {
         );
       }
 
-      // STEP 5: SUCCESSFUL LOGIN
+      // STEP 5: LOAD PROTECTED DASHBOARD FROM EDGE FUNCTION
 
-      setNotice(
-        'System Director authentication successful. The protected dashboard is the next development stage.'
-      );
+      const {
+        data: dashboard,
+        error: dashboardError,
+      } = await supabase.functions.invoke('director-dashboard', {
+        body: {},
+      });
+
+      if (dashboardError) {
+        throw new Error(
+          `Dashboard loading failed: ${dashboardError.message}`
+        );
+      }
+
+      if (!dashboard?.success) {
+        throw new Error(
+          dashboard?.error || 'Unable to load the dashboard.'
+        );
+      }
+
+      // STEP 6: DISPLAY DASHBOARD
+
+      setDashboardData(dashboard);
+      setDirectorPassword('');
+      setNotice('');
+
     } catch (error) {
-      // REMOVE ANY UNAUTHORISED SESSION
+      // REMOVE ANY UNAUTHORISED OR FAILED SESSION
 
       await supabase.auth.signOut();
+
+      setDashboardData(null);
 
       setNotice(
         error?.message ||
           'An unexpected error occurred. Please try again.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // ------------------------------------------------
+  // SYSTEM DIRECTOR LOGOUT
+  // ------------------------------------------------
+
+  const handleDirectorLogout = async () => {
+    if (busy) return;
+
+    setBusy(true);
+    setNotice('');
+
+    try {
+      const { error } = await supabase.auth.signOut();
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      setDashboardData(null);
+      setDirectorPassword('');
+      setDirectorMode('login');
+
+      setNotice('You have been logged out successfully.');
+
+    } catch (error) {
+      setNotice(
+        error?.message || 'Unable to log out. Please try again.'
       );
     } finally {
       setBusy(false);
@@ -1061,7 +1151,21 @@ function AccessPage({ onHome }) {
   };
 
   // ------------------------------------------------
-  // PAGE UI
+  // SHOW DIRECTOR DASHBOARD
+  // ------------------------------------------------
+
+  if (dashboardData) {
+    return (
+      <DirectorDashboard
+        data={dashboardData}
+        onLogout={handleDirectorLogout}
+        busy={busy}
+      />
+    );
+  }
+
+  // ------------------------------------------------
+  // ACCESS PAGE UI
   // ------------------------------------------------
 
   return (
