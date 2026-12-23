@@ -2357,24 +2357,148 @@ function AccessPage({ onHome }) {
             </button>
           </div>
 
-          {/* TEACHER FORM */}
+            {/* TEACHER FORM */}
 
-          <form
-            onSubmit={(event) => {
-              const messages = {
-                login:
-                  'Teacher sign-in will work after the secure teacher-account workflow is connected.',
+          <form onSubmit={handleTeacherSubmit}>
+            {/* ACCOUNT MODE FOR GIFT CODE */}
 
-                request:
-                  'The teacher access request workflow still needs to be connected to the System Director dashboard.',
+            {activeTeacherMode === 'code' && (
+              <div
+                className="teacher-tabs"
+                role="tablist"
+                aria-label="Teacher account options"
+                style={{ marginBottom: '16px' }}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={teacherCodeAccountMode === 'register'}
+                  className={
+                    teacherCodeAccountMode === 'register'
+                      ? 'teacher-tab-active'
+                      : ''
+                  }
+                  disabled={teacherBusy}
+                  onClick={() => {
+                    setTeacherCodeAccountMode('register');
+                    setNotice('');
+                  }}
+                >
+                  Create account
+                </button>
 
-                code:
-                  'Gift-code redemption and its user limit still need to be connected to the secure backend.',
-              };
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={teacherCodeAccountMode === 'login'}
+                  className={
+                    teacherCodeAccountMode === 'login'
+                      ? 'teacher-tab-active'
+                      : ''
+                  }
+                  disabled={teacherBusy}
+                  onClick={() => {
+                    setTeacherCodeAccountMode('login');
+                    setNotice('');
+                  }}
+                >
+                  Already registered
+                </button>
+              </div>
+            )}
 
-              submitNotice(event, messages[activeTeacherMode]);
-            }}
-          >
+            {/* FULL NAME FOR NEW ACCOUNTS */}
+
+            {activeTeacherMode === 'code' &&
+              teacherCodeAccountMode === 'register' && (
+                <label>
+                  Full name
+
+                  <input
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={teacherFullName}
+                    onChange={(event) =>
+                      setTeacherFullName(event.target.value)
+                    }
+                    placeholder="Enter your full name"
+                    disabled={teacherBusy}
+                    maxLength={100}
+                  />
+                </label>
+              )}
+
+            {/* EMAIL FOR GIFT CODE ACCOUNT */}
+
+            {activeTeacherMode === 'code' ? (
+              <label>
+                Email address
+
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={teacherEmail}
+                  onChange={(event) =>
+                    setTeacherEmail(event.target.value)
+                  }
+                  placeholder="Enter your email address"
+                  disabled={teacherBusy}
+                />
+              </label>
+            ) : (
+              <label>
+                Username
+
+                <input
+                  required
+                  autoComplete="username"
+                  value={teacherUsername}
+                  onChange={(event) =>
+                    setTeacherUsername(event.target.value)
+                  }
+                  placeholder="Enter teacher username"
+                />
+              </label>
+            )}
+
+            {/* PASSWORD */}
+
+            <label>
+              Password
+
+              <input
+                required
+                type="password"
+                autoComplete={
+                  activeTeacherMode === 'code'
+                    ? teacherCodeAccountMode === 'register'
+                      ? 'new-password'
+                      : 'current-password'
+                    : activeTeacherMode === 'login'
+                      ? 'current-password'
+                      : 'new-password'
+                }
+                value={teacherPassword}
+                onChange={(event) =>
+                  setTeacherPassword(event.target.value)
+                }
+                placeholder={
+                  activeTeacherMode === 'login'
+                    ? 'Enter password'
+                    : activeTeacherMode === 'request'
+                      ? 'Create a password'
+                      : teacherCodeAccountMode === 'register'
+                        ? 'Create a password'
+                        : 'Enter your account password'
+                }
+                disabled={teacherBusy}
+              />
+            </label>
+
+            {/* GIFT CODE */}
+
             {activeTeacherMode === 'code' && (
               <label>
                 Access code
@@ -2387,64 +2511,36 @@ function AccessPage({ onHome }) {
                     setTeacherCode(
                       event.target.value
                         .toUpperCase()
-                        .replace(/[^A-Z0-9-]/g, '')
+                        .replace(/[^A-HJ-NP-Z2-9]/g, '')
                         .slice(0, 10)
                     )
                   }
                   placeholder="Enter your 8 or 10 character code"
                   maxLength={10}
+                  minLength={8}
+                  disabled={teacherBusy}
                 />
               </label>
             )}
 
-            <label>
-              Username
-
-              <input
-                required
-                autoComplete="username"
-                value={teacherUsername}
-                onChange={(event) =>
-                  setTeacherUsername(event.target.value)
-                }
-                placeholder="Enter teacher username"
-              />
-            </label>
-
-            <label>
-              Password
-
-              <input
-                required
-                type="password"
-                autoComplete={
-                  activeTeacherMode === 'login'
-                    ? 'current-password'
-                    : 'new-password'
-                }
-                value={teacherPassword}
-                onChange={(event) =>
-                  setTeacherPassword(event.target.value)
-                }
-                placeholder={
-                  activeTeacherMode === 'login'
-                    ? 'Enter password'
-                    : 'Create a password'
-                }
-              />
-            </label>
+            {/* SUBMIT */}
 
             <button
               className="button-primary access-submit"
               type="submit"
+              disabled={teacherBusy}
             >
-              {activeTeacherMode === 'login'
-                ? 'Teacher Login'
-                : activeTeacherMode === 'request'
-                  ? 'Send Access Request'
-                  : 'Redeem Gift Code'}
+              {teacherBusy
+                ? 'Processing...'
+                : activeTeacherMode === 'login'
+                  ? 'Teacher Login'
+                  : activeTeacherMode === 'request'
+                    ? 'Send Access Request'
+                    : teacherCodeAccountMode === 'register'
+                      ? 'Create Account & Redeem'
+                      : 'Sign In & Redeem'}
 
-              <ArrowRight size={16} />
+              {!teacherBusy && <ArrowRight size={16} />}
             </button>
           </form>
 
