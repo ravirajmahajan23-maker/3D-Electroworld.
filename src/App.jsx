@@ -1472,6 +1472,7 @@ function DirectorDashboard({ data, onLogout, busy }) {
             </div>
           ))}
         </div>
+        
         {/* GIFT CODE MANAGEMENT */}
 
         <GiftCodeManagement />
