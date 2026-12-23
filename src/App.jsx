@@ -1974,7 +1974,143 @@ function AccessPage({ onHome }) {
     setActiveTeacherMode(mode);
     setNotice('');
   };
+  // ------------------------------------------------
+  // TEACHER ACCOUNT AND GIFT CODE REDEMPTION
+  // ------------------------------------------------
 
+  const handleTeacherSubmit = async (event) => {
+    event.preventDefault();
+
+    if (teacherBusy) return;
+
+    // Login and request-access flows remain separate.
+    if (activeTeacherMode !== 'code') {
+      const messages = {
+        login:
+          'Teacher sign-in is not connected yet.',
+
+        request:
+          'The teacher access request workflow is not connected yet.',
+      };
+
+      setNotice(messages[activeTeacherMode] || 'Invalid option.');
+      return;
+    }
+
+    setTeacherBusy(true);
+    setNotice('');
+
+    try {
+      const email = teacherEmail.trim().toLowerCase();
+      const code = teacherCode.trim().toUpperCase();
+
+      if (!email) {
+        throw new Error('Enter your email address.');
+      }
+
+      if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-HJ-NP-Z2-9]{10})$/.test(code)) {
+        throw new Error(
+          'Enter a valid 8-character or 10-character gift code.'
+        );
+      }
+
+      // STEP 1: CREATE A NEW TEACHER ACCOUNT
+      // The database trigger should create a pending teacher profile.
+
+      if (teacherCodeAccountMode === 'register') {
+        if (!teacherFullName.trim()) {
+          throw new Error('Enter your full name.');
+        }
+
+        const {
+          data: signupData,
+          error: signupError,
+        } = await supabase.auth.signUp({
+          email,
+          password: teacherPassword,
+          options: {
+            data: {
+              full_name: teacherFullName.trim(),
+            },
+          },
+        });
+
+        if (signupError) {
+          throw new Error(signupError.message);
+        }
+
+        // Email confirmation may be required by Supabase.
+
+        if (!signupData?.session) {
+          setNotice(
+            'Account registration was submitted. Check your email and complete email verification. Then return here, select Already registered, enter the same email and password, and redeem your gift code. If you already have an account, select Already registered now.'
+          );
+
+          return;
+        }
+      } else {
+        // STEP 2: SIGN IN TO AN EXISTING PENDING TEACHER ACCOUNT
+
+        const {
+          data: signInData,
+          error: signInError,
+        } = await supabase.auth.signInWithPassword({
+          email,
+          password: teacherPassword,
+        });
+
+        if (signInError) {
+          throw new Error(signInError.message);
+        }
+
+        if (!signInData?.session) {
+          throw new Error(
+            'Sign-in did not create an authenticated session.'
+          );
+        }
+      }
+
+      // STEP 3: REDEEM CODE THROUGH THE SECURE EDGE FUNCTION
+
+      const {
+        data: redemptionData,
+        error: redemptionError,
+      } = await supabase.functions.invoke('redeem-gift-code', {
+        body: {
+          code,
+        },
+      });
+
+      if (redemptionError) {
+        throw new Error(
+          await getFunctionErrorMessage(redemptionError)
+        );
+      }
+
+      if (!redemptionData?.success) {
+        throw new Error(
+          redemptionData?.error ||
+            'Gift code redemption failed.'
+        );
+      }
+
+      // STEP 4: DISPLAY SUCCESS
+
+      setTeacherCode('');
+
+      setNotice(
+        redemptionData.message ||
+          'Gift code redeemed successfully. Your teacher account is approved.'
+      );
+    } catch (error) {
+      setNotice(
+        error?.message ||
+          'Unable to complete gift code redemption. Please try again.'
+      );
+    } finally {
+      setTeacherBusy(false);
+    }
+  };
   // ------------------------------------------------
   // SHOW DIRECTOR DASHBOARD
   // ------------------------------------------------
