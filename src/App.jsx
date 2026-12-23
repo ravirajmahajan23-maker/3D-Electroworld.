@@ -516,7 +516,369 @@ function AccessCard({
 // --------------------------------------------------
 // ACCESS PAGE
 // --------------------------------------------------
+// --------------------------------------------------
+// SYSTEM DIRECTOR DASHBOARD
+// --------------------------------------------------
 
+function DirectorDashboard({ data, onLogout }) {
+  const [search, setSearch] = useState('');
+
+  const teachers = data?.teachers || [];
+  const counts = data?.counts || {};
+
+  const filteredTeachers = teachers.filter((teacher) => {
+    const query = search.toLowerCase();
+
+    return (
+      teacher.name?.toLowerCase().includes(query) ||
+      teacher.email?.toLowerCase().includes(query) ||
+      teacher.id?.toLowerCase().includes(query) ||
+      teacher.status?.toLowerCase().includes(query)
+    );
+  });
+
+  const formatDate = (value) => {
+    if (!value) return 'No login recorded';
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return 'Unavailable';
+
+    return date.toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+  };
+
+  const statusColor = (status) => {
+    const colors = {
+      approved: '#42d6a4',
+      pending: '#f2c66d',
+      rejected: '#ff7785',
+      disabled: '#a3aab5',
+    };
+
+    return colors[status] || '#cbd5e1';
+  };
+
+  const cardStyle = {
+    background: 'rgba(18, 22, 30, 0.88)',
+    border: '1px solid rgba(255,255,255,0.10)',
+    borderRadius: '12px',
+    padding: '20px',
+  };
+
+  const stats = [
+    { label: 'Total Teachers', value: counts.total ?? 0 },
+    { label: 'Approved', value: counts.approved ?? 0 },
+    { label: 'Pending', value: counts.pending ?? 0 },
+    { label: 'Rejected', value: counts.rejected ?? 0 },
+    { label: 'Disabled', value: counts.disabled ?? 0 },
+  ];
+
+  return (
+    <main
+      style={{
+        minHeight: '100vh',
+        background: '#080b12',
+        color: '#edf3fa',
+        padding: '24px',
+      }}
+    >
+      <div style={{ maxWidth: '1250px', margin: '0 auto' }}>
+        <header
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '16px',
+            borderBottom: '1px solid rgba(255,255,255,0.12)',
+            paddingBottom: '22px',
+            marginBottom: '28px',
+          }}
+        >
+          <div>
+            <div
+              style={{
+                color: '#ff6575',
+                fontSize: '11px',
+                letterSpacing: '2px',
+                fontWeight: 700,
+              }}
+            >
+              3D ELECTRO WORLD
+            </div>
+
+            <h1 style={{ margin: '8px 0', fontSize: '28px' }}>
+              System Director Dashboard
+            </h1>
+
+            <p style={{ margin: 0, color: '#9ba9ba' }}>
+              Welcome, {data?.director?.name || 'System Director'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            style={{
+              background: '#a91e35',
+              color: '#fff',
+              border: 0,
+              borderRadius: '7px',
+              padding: '11px 18px',
+              cursor: 'pointer',
+              fontWeight: 600,
+            }}
+          >
+            Log out
+          </button>
+        </header>
+
+        <h2 style={{ fontSize: '18px', marginBottom: '16px' }}>
+          Platform overview
+        </h2>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+            gap: '14px',
+            marginBottom: '32px',
+          }}
+        >
+          {stats.map((item) => (
+            <div key={item.label} style={cardStyle}>
+              <div style={{ color: '#9ba9ba', fontSize: '12px' }}>
+                {item.label}
+              </div>
+
+              <div
+                style={{
+                  fontSize: '30px',
+                  fontWeight: 700,
+                  marginTop: '9px',
+                }}
+              >
+                {item.value}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <section style={{ marginBottom: '34px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '12px',
+              marginBottom: '16px',
+            }}
+          >
+            <h2 style={{ fontSize: '18px', margin: 0 }}>
+              Teacher management
+            </h2>
+
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search teachers..."
+              style={{
+                width: 'min(100%, 300px)',
+                padding: '11px 13px',
+                borderRadius: '7px',
+                border: '1px solid #394354',
+                background: '#121925',
+                color: '#fff',
+                outline: 'none',
+              }}
+            />
+          </div>
+
+          <div style={{ ...cardStyle, overflowX: 'auto', padding: '0' }}>
+            <table
+              style={{
+                width: '100%',
+                minWidth: '850px',
+                borderCollapse: 'collapse',
+                textAlign: 'left',
+                fontSize: '12px',
+              }}
+            >
+              <thead>
+                <tr style={{ background: 'rgba(255,255,255,0.04)' }}>
+                  {[
+                    'Teacher',
+                    'Email',
+                    'Account ID',
+                    'Status',
+                    'Registered',
+                    'Last Login',
+                    'Total Logins',
+                  ].map((heading) => (
+                    <th
+                      key={heading}
+                      style={{
+                        padding: '15px 12px',
+                        color: '#aebaca',
+                        fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {heading}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody>
+                {filteredTeachers.map((teacher) => (
+                  <tr
+                    key={teacher.id}
+                    style={{
+                      borderTop: '1px solid rgba(255,255,255,0.08)',
+                    }}
+                  >
+                    <td style={{ padding: '14px 12px' }}>
+                      {teacher.name}
+                    </td>
+
+                    <td style={{ padding: '14px 12px' }}>
+                      {teacher.email}
+                    </td>
+
+                    <td
+                      style={{
+                        padding: '14px 12px',
+                        color: '#9ba9ba',
+                        fontSize: '10px',
+                      }}
+                    >
+                      {teacher.id}
+                    </td>
+
+                    <td style={{ padding: '14px 12px' }}>
+                      <span
+                        style={{
+                          color: statusColor(teacher.status),
+                          fontWeight: 700,
+                          textTransform: 'capitalize',
+                        }}
+                      >
+                        {teacher.status}
+                      </span>
+                    </td>
+
+                    <td style={{ padding: '14px 12px' }}>
+                      {formatDate(teacher.registeredAt)}
+                    </td>
+
+                    <td style={{ padding: '14px 12px' }}>
+                      {formatDate(teacher.lastLogin)}
+                    </td>
+
+                    <td style={{ padding: '14px 12px' }}>
+                      {teacher.totalLogins}
+                    </td>
+                  </tr>
+                ))}
+
+                {filteredTeachers.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      style={{
+                        padding: '28px',
+                        textAlign: 'center',
+                        color: '#9ba9ba',
+                      }}
+                    >
+                      No teachers found.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section>
+          <h2 style={{ fontSize: '18px', marginBottom: '16px' }}>
+            Recent login activity
+          </h2>
+
+          <div style={cardStyle}>
+            {(data?.recentLogins || []).length === 0 ? (
+              <p style={{ color: '#9ba9ba' }}>
+                No teacher login activity recorded yet.
+              </p>
+            ) : (
+              <div style={{ display: 'grid', gap: '13px' }}>
+                {data.recentLogins.map((login, index) => {
+                  const teacher = teachers.find(
+                    (item) => item.id === login.teacher_id
+                  );
+
+                  return (
+                    <div
+                      key={`${login.teacher_id}-${login.login_time}-${index}`}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '8px',
+                        borderBottom:
+                          '1px solid rgba(255,255,255,0.07)',
+                        paddingBottom: '12px',
+                      }}
+                    >
+                      <div>
+                        <b>
+                          {teacher?.name || 'Teacher account'}
+                        </b>
+
+                        <div
+                          style={{
+                            color: '#9ba9ba',
+                            fontSize: '11px',
+                            marginTop: '5px',
+                          }}
+                        >
+                          {teacher?.email || login.teacher_id}
+                        </div>
+                      </div>
+
+                      <div style={{ color: '#aebaca', fontSize: '11px' }}>
+                        {formatDate(login.login_time)}
+                        {' · '}
+                        {login.login_method || 'password'}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <footer
+          style={{
+            textAlign: 'center',
+            color: '#78879a',
+            fontSize: '10px',
+            marginTop: '35px',
+          }}
+        >
+          DESIGNED AND DEVELOPED BY RAVIRAJ MAHAJAN
+        </footer>
+      </div>
+    </main>
+  );
+}
 function AccessPage({ onHome }) {
   // TEACHER STATES
 
