@@ -1472,7 +1472,9 @@ function DirectorDashboard({ data, onLogout, busy }) {
             </div>
           ))}
         </div>
+        {/* GIFT CODE MANAGEMENT */}
 
+        <GiftCodeManagement />
         {/* TEACHER MANAGEMENT */}
 
         <section style={{ marginBottom: '34px' }}>
