@@ -511,7 +511,807 @@ function AccessCard({
     </section>
   );
 }
+// --------------------------------------------------
+// GIFT CODE MANAGEMENT
+// --------------------------------------------------
 
+async function getFunctionErrorMessage(functionError) {
+  let message = functionError?.message || 'Request failed.';
+
+  try {
+    if (
+      functionError?.context &&
+      typeof functionError.context.json === 'function'
+    ) {
+      const responseBody =
+        await functionError.context.json();
+
+      message =
+        responseBody?.error ||
+        responseBody?.message ||
+        message;
+    }
+  } catch {
+    // Keep the original error message.
+  }
+
+  return message;
+}
+
+function GiftCodeManagement() {
+  const [codes, setCodes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const [codeLength, setCodeLength] = useState('8');
+  const [maxRedemptions, setMaxRedemptions] = useState('1');
+  const [expiresAt, setExpiresAt] = useState('');
+
+  const [newCode, setNewCode] = useState('');
+
+  const [selectedCodeId, setSelectedCodeId] = useState('');
+  const [redemptions, setRedemptions] = useState([]);
+  const [redemptionsLoading, setRedemptionsLoading] =
+    useState(false);
+
+  const panelStyle = {
+    background: 'rgba(18, 22, 30, 0.88)',
+    border: '1px solid rgba(255,255,255,0.10)',
+    borderRadius: '12px',
+    padding: '20px',
+  };
+
+  const inputStyle = {
+    width: '100%',
+    boxSizing: 'border-box',
+    padding: '11px 13px',
+    borderRadius: '7px',
+    border: '1px solid #394354',
+    background: '#121925',
+    color: '#fff',
+    outline: 'none',
+  };
+
+  const buttonStyle = {
+    background: '#a91e35',
+    color: '#fff',
+    border: 0,
+    borderRadius: '7px',
+    padding: '10px 15px',
+    cursor: 'pointer',
+    fontWeight: 600,
+  };
+
+  const formatDate = (value) => {
+    if (!value) return 'No expiry';
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return 'Unavailable';
+
+    return date.toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+  };
+
+  // ----------------------------------------------
+  // LOAD GIFT CODES
+  // ----------------------------------------------
+
+  const loadGiftCodes = async () => {
+    setLoading(true);
+    setError('');
+
+    try {
+      const { data, error: functionError } =
+        await supabase.functions.invoke('director-gift-codes', {
+          body: {
+            action: 'list',
+          },
+        });
+
+      if (functionError) {
+        throw new Error(
+          await getFunctionErrorMessage(functionError)
+        );
+      }
+
+      if (!data?.success) {
+        throw new Error(
+          data?.error || 'Unable to load gift codes.'
+        );
+      }
+
+      setCodes(data.giftCodes || []);
+    } catch (err) {
+      setError(
+        err?.message || 'Unable to load gift codes.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadGiftCodes();
+  }, []);
+
+  // ----------------------------------------------
+  // CREATE GIFT CODE
+  // ----------------------------------------------
+
+  const handleCreateCode = async (event) => {
+    event.preventDefault();
+
+    if (saving) return;
+
+    setSaving(true);
+    setError('');
+    setMessage('');
+    setNewCode('');
+
+    try {
+      const limit = Number(maxRedemptions);
+
+      if (
+        !Number.isSafeInteger(limit) ||
+        limit < 1 ||
+        limit > 10000
+      ) {
+        throw new Error(
+          'Maximum users must be between 1 and 10000.'
+        );
+      }
+
+      const expiryValue = expiresAt
+        ? new Date(expiresAt).toISOString()
+        : null;
+
+      const { data, error: functionError } =
+        await supabase.functions.invoke('director-gift-codes', {
+          body: {
+            action: 'create',
+            codeLength: Number(codeLength),
+            maxRedemptions: limit,
+            expiresAt: expiryValue,
+          },
+        });
+
+      if (functionError) {
+        throw new Error(
+          await getFunctionErrorMessage(functionError)
+        );
+      }
+
+      if (!data?.success || !data?.code) {
+        throw new Error(
+          data?.error || 'Gift code creation failed.'
+        );
+      }
+
+      setNewCode(data.code);
+
+      setMessage(
+        'Gift code created successfully. Copy and save it now.'
+      );
+
+      setExpiresAt('');
+
+      await loadGiftCodes();
+    } catch (err) {
+      setError(
+        err?.message || 'Unable to create gift code.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ----------------------------------------------
+  // COPY NEW GIFT CODE
+  // ----------------------------------------------
+
+  const handleCopyCode = async () => {
+    if (!newCode) return;
+
+    try {
+      await navigator.clipboard.writeText(newCode);
+      setMessage('Gift code copied successfully.');
+    } catch {
+      setError(
+        'Copy permission unavailable. Select the displayed code and copy it manually.'
+      );
+    }
+  };
+
+  // ----------------------------------------------
+  // ACTIVATE / DEACTIVATE
+  // ----------------------------------------------
+
+  const handleToggleCode = async (code) => {
+    if (saving) return;
+
+    setSaving(true);
+    setError('');
+    setMessage('');
+
+    try {
+      const { data, error: functionError } =
+        await supabase.functions.invoke('director-gift-codes', {
+          body: {
+            action: 'set_active',
+            giftCodeId: code.id,
+            isActive: !code.is_active,
+          },
+        });
+
+      if (functionError) {
+        throw new Error(
+          await getFunctionErrorMessage(functionError)
+        );
+      }
+
+      if (!data?.success) {
+        throw new Error(
+          data?.error || 'Unable to update gift code.'
+        );
+      }
+
+      setMessage(
+        data.giftCode.is_active
+          ? 'Gift code activated.'
+          : 'Gift code deactivated.'
+      );
+
+      await loadGiftCodes();
+    } catch (err) {
+      setError(
+        err?.message || 'Unable to update gift code.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ----------------------------------------------
+  // VIEW REDEMPTION HISTORY
+  // ----------------------------------------------
+
+  const handleViewRedemptions = async (code) => {
+    setSelectedCodeId(code.id);
+    setRedemptions([]);
+    setRedemptionsLoading(true);
+    setError('');
+
+    try {
+      const { data, error: functionError } =
+        await supabase.functions.invoke('director-gift-codes', {
+          body: {
+            action: 'redemptions',
+            giftCodeId: code.id,
+          },
+        });
+
+      if (functionError) {
+        throw new Error(
+          await getFunctionErrorMessage(functionError)
+        );
+      }
+
+      if (!data?.success) {
+        throw new Error(
+          data?.error || 'Unable to load redemption history.'
+        );
+      }
+
+      setRedemptions(data.redemptions || []);
+    } catch (err) {
+      setError(
+        err?.message || 'Unable to load redemption history.'
+      );
+    } finally {
+      setRedemptionsLoading(false);
+    }
+  };
+
+  return (
+    <section style={{ marginBottom: '34px' }}>
+
+      {/* SECTION HEADING */}
+
+      <div style={{ marginBottom: '16px' }}>
+        <h2 style={{ fontSize: '18px', margin: 0 }}>
+          Gift Code Management
+        </h2>
+
+        <p
+          style={{
+            color: '#9ba9ba',
+            fontSize: '12px',
+            marginTop: '7px',
+          }}
+        >
+          Generate, manage and monitor teacher access codes.
+        </p>
+      </div>
+
+      {/* CREATE CODE FORM */}
+
+      <div style={{ ...panelStyle, marginBottom: '18px' }}>
+        <h3 style={{ marginTop: 0, fontSize: '15px' }}>
+          Generate new gift code
+        </h3>
+
+        <form
+          onSubmit={handleCreateCode}
+          style={{
+            display: 'grid',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(180px, 1fr))',
+            gap: '15px',
+            alignItems: 'end',
+          }}
+        >
+          <label style={{ fontSize: '12px', color: '#aebaca' }}>
+            Code length
+
+            <select
+              value={codeLength}
+              onChange={(event) =>
+                setCodeLength(event.target.value)
+              }
+              style={{
+                ...inputStyle,
+                display: 'block',
+                marginTop: '8px',
+              }}
+            >
+              <option value="8">8 characters</option>
+              <option value="10">10 characters</option>
+            </select>
+          </label>
+
+          <label style={{ fontSize: '12px', color: '#aebaca' }}>
+            Maximum users
+
+            <input
+              type="number"
+              min="1"
+              max="10000"
+              required
+              value={maxRedemptions}
+              onChange={(event) =>
+                setMaxRedemptions(event.target.value)
+              }
+              style={{
+                ...inputStyle,
+                display: 'block',
+                marginTop: '8px',
+              }}
+              placeholder="Enter user limit"
+            />
+          </label>
+
+          <label style={{ fontSize: '12px', color: '#aebaca' }}>
+            Expiry date (optional)
+
+            <input
+              type="datetime-local"
+              value={expiresAt}
+              onChange={(event) =>
+                setExpiresAt(event.target.value)
+              }
+              style={{
+                ...inputStyle,
+                display: 'block',
+                marginTop: '8px',
+              }}
+            />
+          </label>
+
+          <button
+            type="submit"
+            disabled={saving}
+            style={{
+              ...buttonStyle,
+              padding: '13px 15px',
+              opacity: saving ? 0.6 : 1,
+            }}
+          >
+            {saving ? 'Please wait...' : 'Generate Code'}
+          </button>
+        </form>
+
+        {/* NEWLY GENERATED CODE */}
+
+        {newCode && (
+          <div
+            style={{
+              marginTop: '20px',
+              padding: '16px',
+              borderRadius: '9px',
+              background: 'rgba(66,214,164,0.08)',
+              border: '1px solid rgba(66,214,164,0.3)',
+            }}
+          >
+            <div
+              style={{
+                fontSize: '11px',
+                color: '#42d6a4',
+                marginBottom: '10px',
+                fontWeight: 700,
+              }}
+            >
+              NEW GIFT CODE — SAVE IT NOW
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '12px',
+              }}
+            >
+              <code
+                style={{
+                  fontSize: '23px',
+                  letterSpacing: '4px',
+                  fontWeight: 700,
+                  color: '#fff',
+                  userSelect: 'all',
+                }}
+              >
+                {newCode}
+              </code>
+
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                style={buttonStyle}
+              >
+                Copy code
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setNewCode('')}
+                style={{
+                  ...buttonStyle,
+                  background: '#303947',
+                }}
+              >
+                Hide code
+              </button>
+            </div>
+
+            <p
+              style={{
+                color: '#9ba9ba',
+                fontSize: '11px',
+                marginBottom: 0,
+              }}
+            >
+              The original code is not stored in the database.
+              Save it before hiding or leaving this page.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* NOTIFICATIONS */}
+
+      {message && (
+        <div
+          role="status"
+          style={{
+            color: '#42d6a4',
+            fontSize: '12px',
+            padding: '10px 0',
+          }}
+        >
+          {message}
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            color: '#ff7785',
+            fontSize: '12px',
+            padding: '10px 0',
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {/* GIFT CODE TABLE */}
+
+      <div style={{ ...panelStyle, padding: 0, overflowX: 'auto' }}>
+        <div
+          style={{
+            padding: '17px 18px',
+            borderBottom: '1px solid rgba(255,255,255,0.08)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <h3 style={{ margin: 0, fontSize: '14px' }}>
+            Existing gift codes
+          </h3>
+
+          <button
+            type="button"
+            onClick={loadGiftCodes}
+            disabled={loading}
+            style={{
+              ...buttonStyle,
+              background: '#303947',
+            }}
+          >
+            {loading ? 'Loading...' : 'Refresh'}
+          </button>
+        </div>
+
+        <table
+          style={{
+            width: '100%',
+            minWidth: '780px',
+            borderCollapse: 'collapse',
+            textAlign: 'left',
+            fontSize: '12px',
+          }}
+        >
+          <thead>
+            <tr style={{ background: 'rgba(255,255,255,0.04)' }}>
+              {[
+                'Gift Code ID',
+                'Redemptions',
+                'Remaining',
+                'Expiry',
+                'Status',
+                'Actions',
+              ].map((heading) => (
+                <th
+                  key={heading}
+                  style={{
+                    padding: '14px 12px',
+                    color: '#aebaca',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {heading}
+                </th>
+              ))}
+            </tr>
+          </thead>
+
+          <tbody>
+            {codes.map((code) => {
+              const expired =
+                code.expires_at &&
+                new Date(code.expires_at).getTime() <= Date.now();
+
+              const exhausted =
+                code.redemption_count >= code.max_redemptions;
+
+              const status = expired
+                ? 'Expired'
+                : !code.is_active
+                  ? 'Inactive'
+                  : exhausted
+                    ? 'Exhausted'
+                    : 'Active';
+
+              const statusColor =
+                status === 'Active'
+                  ? '#42d6a4'
+                  : status === 'Expired'
+                    ? '#ff7785'
+                    : status === 'Inactive'
+                      ? '#a3aab5'
+                      : '#f2c66d';
+
+              return (
+                <tr
+                  key={code.id}
+                  style={{
+                    borderTop: '1px solid rgba(255,255,255,0.08)',
+                  }}
+                >
+                  <td
+                    style={{
+                      padding: '14px 12px',
+                      color: '#d9e5f2',
+                    }}
+                  >
+                    {code.id.slice(0, 8)}...
+                  </td>
+
+                  <td style={{ padding: '14px 12px' }}>
+                    {code.redemption_count} / {code.max_redemptions}
+                  </td>
+
+                  <td style={{ padding: '14px 12px' }}>
+                    {Math.max(
+                      0,
+                      code.max_redemptions - code.redemption_count
+                    )}
+                  </td>
+
+                  <td style={{ padding: '14px 12px' }}>
+                    {formatDate(code.expires_at)}
+                  </td>
+
+                  <td
+                    style={{
+                      padding: '14px 12px',
+                      color: statusColor,
+                      fontWeight: 700,
+                    }}
+                  >
+                    {status}
+                  </td>
+
+                  <td
+                    style={{
+                      padding: '12px',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleViewRedemptions(code)}
+                      style={{
+                        ...buttonStyle,
+                        background: '#303947',
+                        marginRight: '7px',
+                      }}
+                    >
+                      History
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleToggleCode(code)}
+                      style={{
+                        ...buttonStyle,
+                        background: code.is_active
+                          ? '#7d2938'
+                          : '#176c50',
+                      }}
+                    >
+                      {code.is_active ? 'Deactivate' : 'Activate'}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+
+            {!loading && codes.length === 0 && (
+              <tr>
+                <td
+                  colSpan={6}
+                  style={{
+                    padding: '26px',
+                    textAlign: 'center',
+                    color: '#9ba9ba',
+                  }}
+                >
+                  No gift codes have been created yet.
+                </td>
+              </tr>
+            )}
+
+            {loading && (
+              <tr>
+                <td
+                  colSpan={6}
+                  style={{
+                    padding: '26px',
+                    textAlign: 'center',
+                    color: '#9ba9ba',
+                  }}
+                >
+                  Loading gift codes...
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* REDEMPTION HISTORY */}
+
+      {selectedCodeId && (
+        <div style={{ ...panelStyle, marginTop: '18px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+            }}
+          >
+            <h3 style={{ fontSize: '14px' }}>
+              Redemption history
+            </h3>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCodeId('');
+                setRedemptions([]);
+              }}
+              style={{
+                ...buttonStyle,
+                background: '#303947',
+              }}
+            >
+              Close
+            </button>
+          </div>
+
+          {redemptionsLoading ? (
+            <p style={{ color: '#9ba9ba' }}>
+              Loading redemption history...
+            </p>
+          ) : redemptions.length === 0 ? (
+            <p style={{ color: '#9ba9ba' }}>
+              No teachers have redeemed this code yet.
+            </p>
+          ) : (
+            <div style={{ display: 'grid', gap: '12px' }}>
+              {redemptions.map((item) => (
+                <div
+                  key={item.id}
+                  style={{
+                    borderBottom:
+                      '1px solid rgba(255,255,255,0.08)',
+                    paddingBottom: '12px',
+                  }}
+                >
+                  <b>{item.teacherName}</b>
+
+                  <div
+                    style={{
+                      color: '#9ba9ba',
+                      fontSize: '11px',
+                      marginTop: '5px',
+                    }}
+                  >
+                    Teacher ID: {item.teacherId}
+                  </div>
+
+                  <div
+                    style={{
+                      color: '#9ba9ba',
+                      fontSize: '11px',
+                      marginTop: '5px',
+                    }}
+                  >
+                    Redeemed: {formatDate(item.redeemedAt)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
 // --------------------------------------------------
 // SYSTEM DIRECTOR DASHBOARD
 // --------------------------------------------------
