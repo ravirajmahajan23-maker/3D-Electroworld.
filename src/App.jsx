@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import MachineScene from './scene/MachineScene.jsx';
 import WaterRipple from './components/WaterRipple.jsx';
-
+import { supabase } from './lib/supabase.js';
 const showcaseModels = [
   { id: 'motor', number: '01', title: 'Three-phase induction motor', type: 'Electrical machines', description: 'Explore the form and layout of a widely used industrial motor.' },
   { id: 'transformer', number: '02', title: 'Power transformer', type: 'Static equipment', description: 'Preview the core-and-winding arrangement of a transformer.' },
