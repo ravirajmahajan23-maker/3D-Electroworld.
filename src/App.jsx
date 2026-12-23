@@ -1716,10 +1716,16 @@ function AccessPage({ onHome }) {
 
   const [activeTeacherMode, setActiveTeacherMode] = useState('login');
 
-  const [teacherUsername, setTeacherUsername] = useState('');
+   const [teacherUsername, setTeacherUsername] = useState('');
+  const [teacherEmail, setTeacherEmail] = useState('');
+  const [teacherFullName, setTeacherFullName] = useState('');
   const [teacherPassword, setTeacherPassword] = useState('');
   const [teacherCode, setTeacherCode] = useState('');
 
+  const [teacherCodeAccountMode, setTeacherCodeAccountMode] =
+    useState('register');
+
+  const [teacherBusy, setTeacherBusy] = useState(false);
   // SYSTEM DIRECTOR STATES
 
   const [directorMode, setDirectorMode] = useState('setup');
