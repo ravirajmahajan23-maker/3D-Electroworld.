@@ -1978,20 +1978,249 @@ function AccessPage({ onHome }) {
   // TEACHER ACCOUNT AND GIFT CODE REDEMPTION
   // ------------------------------------------------
 
+  
   const handleTeacherSubmit = async (event) => {
     event.preventDefault();
 
     if (teacherBusy) return;
 
-    // Login and request-access flows remain separate.
-    if (activeTeacherMode !== 'code') {
-      const messages = {
-        login:
-          'Teacher sign-in is not connected yet.',
+    setTeacherBusy(true);
+    setNotice('');
 
-        request:
-          'The teacher access request workflow is not connected yet.',
-      };
+    try {
+      // ==========================================
+      // TEACHER LOGIN
+      // ==========================================
+
+      if (activeTeacherMode === 'login') {
+        const email = teacherEmail.trim().toLowerCase();
+
+        if (!email || !teacherPassword) {
+          throw new Error('Enter your email and password.');
+        }
+
+        // STEP 1: AUTHENTICATE
+
+        const {
+          data: authData,
+          error: authError,
+        } = await supabase.auth.signInWithPassword({
+          email,
+          password: teacherPassword,
+        });
+
+        if (authError) {
+          throw new Error(authError.message);
+        }
+
+        const user = authData?.user;
+
+        if (!user) {
+          throw new Error('Authentication failed.');
+        }
+
+        // STEP 2: VERIFY TEACHER PROFILE
+
+        const {
+          data: profile,
+          error: profileError,
+        } = await supabase
+          .from('profiles')
+          .select('role, status, full_name')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        if (profileError) {
+          await supabase.auth.signOut();
+
+          throw new Error(
+            'Unable to verify teacher profile: ' +
+            profileError.message
+          );
+        }
+
+        if (!profile || profile.role !== 'teacher') {
+          await supabase.auth.signOut();
+
+          throw new Error(
+            'Access denied. This is not a teacher account.'
+          );
+        }
+
+        // STEP 3: CHECK ACCOUNT APPROVAL
+
+        if (profile.status !== 'approved') {
+          await supabase.auth.signOut();
+
+          const statusMessages = {
+            pending: 'Your teacher account is awaiting approval or gift-code redemption.',
+            rejected: 'Your teacher access request was rejected.',
+            disabled: 'Your teacher account has been disabled.',
+          };
+
+          throw new Error(
+            statusMessages[profile.status] ||
+            'Your account is not authorised.'
+          );
+        }
+
+        // STEP 4: RECORD LOGIN ACTIVITY
+
+        const {
+          error: historyError,
+        } = await supabase
+          .from('teacher_login_history')
+          .insert({
+            teacher_id: user.id,
+            login_method: 'password',
+          });
+
+        setTeacherPassword('');
+
+        if (historyError) {
+          console.error(
+            'Login history error:',
+            historyError.message
+          );
+
+          setNotice(
+            'Teacher sign-in successful, but login activity could not be recorded.'
+          );
+        } else {
+          setNotice(
+            `Teacher sign-in successful. Welcome, ${profile.full_name || 'Teacher'}.`
+          );
+        }
+
+        return;
+      }
+
+      // ==========================================
+      // REQUEST ACCESS
+      // ==========================================
+
+      if (activeTeacherMode === 'request') {
+        setNotice(
+          'The teacher access request workflow is not connected yet.'
+        );
+
+        return;
+      }
+
+      // ==========================================
+      // GIFT CODE REDEMPTION
+      // ==========================================
+
+      const email = teacherEmail.trim().toLowerCase();
+      const code = teacherCode.trim().toUpperCase();
+
+      if (!email) {
+        throw new Error('Enter your email address.');
+      }
+
+      if (
+        !/^(?:[A-HJ-NP-Z2-9]{8}|[A-HJ-NP-Z2-9]{10})$/.test(code)
+      ) {
+        throw new Error(
+          'Enter a valid 8 or 10 character gift code.'
+        );
+      }
+
+      // CREATE NEW TEACHER ACCOUNT
+
+      if (teacherCodeAccountMode === 'register') {
+        if (!teacherFullName.trim()) {
+          throw new Error('Enter your full name.');
+        }
+
+        const {
+          data: signupData,
+          error: signupError,
+        } = await supabase.auth.signUp({
+          email,
+          password: teacherPassword,
+          options: {
+            data: {
+              full_name: teacherFullName.trim(),
+            },
+          },
+        });
+
+        if (signupError) {
+          throw new Error(signupError.message);
+        }
+
+        if (!signupData?.session) {
+          setTeacherPassword('');
+
+          setNotice(
+            'Registration submitted. Verify your email, then select Already registered to sign in and redeem your code.'
+          );
+
+          return;
+        }
+      } else {
+        // SIGN IN EXISTING PENDING TEACHER
+
+        const {
+          data: signInData,
+          error: signInError,
+        } = await supabase.auth.signInWithPassword({
+          email,
+          password: teacherPassword,
+        });
+
+        if (signInError) {
+          throw new Error(signInError.message);
+        }
+
+        if (!signInData?.session) {
+          throw new Error('Unable to establish an authenticated session.');
+        }
+      }
+
+      // CALL SECURE REDEMPTION FUNCTION
+
+      const {
+        data: redemptionData,
+        error: redemptionError,
+      } = await supabase.functions.invoke(
+        'redeem-gift-code',
+        {
+          body: { code },
+        }
+      );
+
+      if (redemptionError) {
+        throw new Error(
+          await getFunctionErrorMessage(redemptionError)
+        );
+      }
+
+      if (!redemptionData?.success) {
+        throw new Error(
+          redemptionData?.error ||
+          'Gift code redemption failed.'
+        );
+      }
+
+      setTeacherCode('');
+      setTeacherPassword('');
+
+      setNotice(
+        redemptionData.message ||
+        'Gift code redeemed successfully. Your teacher account is approved.'
+      );
+
+    } catch (error) {
+      setNotice(
+        error?.message ||
+        'Unable to complete the request. Please try again.'
+      );
+    } finally {
+      setTeacherBusy(false);
+    }
+  };
 
       setNotice(messages[activeTeacherMode] || 'Invalid option.');
       return;
