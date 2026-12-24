@@ -511,8 +511,9 @@ function AccessCard({
     </section>
   );
 }
+
 // --------------------------------------------------
-// GIFT CODE MANAGEMENT
+// SHARED EDGE FUNCTION ERROR MESSAGE
 // --------------------------------------------------
 
 async function getFunctionErrorMessage(functionError) {
@@ -523,8 +524,7 @@ async function getFunctionErrorMessage(functionError) {
       functionError?.context &&
       typeof functionError.context.json === 'function'
     ) {
-      const responseBody =
-        await functionError.context.json();
+      const responseBody = await functionError.context.json();
 
       message =
         responseBody?.error ||
@@ -537,6 +537,10 @@ async function getFunctionErrorMessage(functionError) {
 
   return message;
 }
+
+// --------------------------------------------------
+// GIFT CODE MANAGEMENT
+// --------------------------------------------------
 
 function GiftCodeManagement() {
   const [codes, setCodes] = useState([]);
@@ -628,9 +632,7 @@ function GiftCodeManagement() {
 
       setCodes(data.giftCodes || []);
     } catch (err) {
-      setError(
-        err?.message || 'Unable to load gift codes.'
-      );
+      setError(err?.message || 'Unable to load gift codes.');
     } finally {
       setLoading(false);
     }
@@ -694,18 +696,14 @@ function GiftCodeManagement() {
       }
 
       setNewCode(data.code);
-
       setMessage(
         'Gift code created successfully. Copy and save it now.'
       );
-
       setExpiresAt('');
 
       await loadGiftCodes();
     } catch (err) {
-      setError(
-        err?.message || 'Unable to create gift code.'
-      );
+      setError(err?.message || 'Unable to create gift code.');
     } finally {
       setSaving(false);
     }
@@ -769,9 +767,7 @@ function GiftCodeManagement() {
 
       await loadGiftCodes();
     } catch (err) {
-      setError(
-        err?.message || 'Unable to update gift code.'
-      );
+      setError(err?.message || 'Unable to update gift code.');
     } finally {
       setSaving(false);
     }
@@ -820,7 +816,6 @@ function GiftCodeManagement() {
 
   return (
     <section style={{ marginBottom: '34px' }}>
-
       {/* SECTION HEADING */}
 
       <div style={{ marginBottom: '16px' }}>
@@ -1312,6 +1307,7 @@ function GiftCodeManagement() {
     </section>
   );
 }
+
 // --------------------------------------------------
 // SYSTEM DIRECTOR DASHBOARD
 // --------------------------------------------------
@@ -1472,10 +1468,11 @@ function DirectorDashboard({ data, onLogout, busy }) {
             </div>
           ))}
         </div>
-        
+
         {/* GIFT CODE MANAGEMENT */}
 
         <GiftCodeManagement />
+
         {/* TEACHER MANAGEMENT */}
 
         <section style={{ marginBottom: '34px' }}>
@@ -1715,21 +1712,18 @@ function AccessPage({ onHome }) {
   // TEACHER STATES
 
   const [activeTeacherMode, setActiveTeacherMode] = useState('login');
-
-   const [teacherUsername, setTeacherUsername] = useState('');
+  const [teacherUsername, setTeacherUsername] = useState('');
   const [teacherEmail, setTeacherEmail] = useState('');
   const [teacherFullName, setTeacherFullName] = useState('');
   const [teacherPassword, setTeacherPassword] = useState('');
   const [teacherCode, setTeacherCode] = useState('');
-
   const [teacherCodeAccountMode, setTeacherCodeAccountMode] =
     useState('register');
-
   const [teacherBusy, setTeacherBusy] = useState(false);
+
   // SYSTEM DIRECTOR STATES
 
   const [directorMode, setDirectorMode] = useState('setup');
-
   const [directorEmail, setDirectorEmail] = useState('');
   const [directorPassword, setDirectorPassword] = useState('');
   const [directorSetupCode, setDirectorSetupCode] = useState('');
@@ -1742,15 +1736,6 @@ function AccessPage({ onHome }) {
   // DASHBOARD STATE
 
   const [dashboardData, setDashboardData] = useState(null);
-
-  // ------------------------------------------------
-  // COMMON NOTICE FUNCTION
-  // ------------------------------------------------
-
-  const submitNotice = (event, message) => {
-    event.preventDefault();
-    setNotice(message);
-  };
 
   // ------------------------------------------------
   // SYSTEM DIRECTOR AUTHENTICATION
@@ -1864,7 +1849,7 @@ function AccessPage({ onHome }) {
         );
       }
 
-            // STEP 5: LOAD PROTECTED DASHBOARD
+      // STEP 5: LOAD PROTECTED DASHBOARD
 
       const {
         data: dashboard,
@@ -1890,9 +1875,7 @@ function AccessPage({ onHome }) {
           }
         }
 
-        throw new Error(
-          `Dashboard loading failed: ${detail}`
-        );
+        throw new Error(`Dashboard loading failed: ${detail}`);
       }
 
       if (!dashboard?.success) {
@@ -1906,14 +1889,11 @@ function AccessPage({ onHome }) {
       setDashboardData(dashboard);
       setDirectorPassword('');
       setNotice('');
-
     } catch (error) {
       // REMOVE ANY UNAUTHORISED OR FAILED SESSION
 
       await supabase.auth.signOut();
-
       setDashboardData(null);
-
       setNotice(
         error?.message ||
           'An unexpected error occurred. Please try again.'
@@ -1943,9 +1923,7 @@ function AccessPage({ onHome }) {
       setDashboardData(null);
       setDirectorPassword('');
       setDirectorMode('login');
-
       setNotice('You have been logged out successfully.');
-
     } catch (error) {
       setNotice(
         error?.message || 'Unable to log out. Please try again.'
@@ -1971,14 +1949,16 @@ function AccessPage({ onHome }) {
   // ------------------------------------------------
 
   const changeTeacherMode = (mode) => {
+    if (teacherBusy) return;
+
     setActiveTeacherMode(mode);
     setNotice('');
   };
+
   // ------------------------------------------------
-  // TEACHER ACCOUNT AND GIFT CODE REDEMPTION
+  // TEACHER LOGIN AND GIFT CODE REDEMPTION
   // ------------------------------------------------
 
-  
   const handleTeacherSubmit = async (event) => {
     event.preventDefault();
 
@@ -2032,16 +2012,14 @@ function AccessPage({ onHome }) {
 
         if (profileError) {
           await supabase.auth.signOut();
-
           throw new Error(
             'Unable to verify teacher profile: ' +
-            profileError.message
+              profileError.message
           );
         }
 
         if (!profile || profile.role !== 'teacher') {
           await supabase.auth.signOut();
-
           throw new Error(
             'Access denied. This is not a teacher account.'
           );
@@ -2053,22 +2031,23 @@ function AccessPage({ onHome }) {
           await supabase.auth.signOut();
 
           const statusMessages = {
-            pending: 'Your teacher account is awaiting approval or gift-code redemption.',
-            rejected: 'Your teacher access request was rejected.',
-            disabled: 'Your teacher account has been disabled.',
+            pending:
+              'Your teacher account is awaiting approval or gift-code redemption.',
+            rejected:
+              'Your teacher access request was rejected.',
+            disabled:
+              'Your teacher account has been disabled.',
           };
 
           throw new Error(
             statusMessages[profile.status] ||
-            'Your account is not authorised.'
+              'Your account is not authorised.'
           );
         }
 
         // STEP 4: RECORD LOGIN ACTIVITY
 
-        const {
-          error: historyError,
-        } = await supabase
+        const { error: historyError } = await supabase
           .from('teacher_login_history')
           .insert({
             teacher_id: user.id,
@@ -2103,7 +2082,6 @@ function AccessPage({ onHome }) {
         setNotice(
           'The teacher access request workflow is not connected yet.'
         );
-
         return;
       }
 
@@ -2126,125 +2104,11 @@ function AccessPage({ onHome }) {
         );
       }
 
-      // CREATE NEW TEACHER ACCOUNT
-
-      if (teacherCodeAccountMode === 'register') {
-        if (!teacherFullName.trim()) {
-          throw new Error('Enter your full name.');
-        }
-
-        const {
-          data: signupData,
-          error: signupError,
-        } = await supabase.auth.signUp({
-          email,
-          password: teacherPassword,
-          options: {
-            data: {
-              full_name: teacherFullName.trim(),
-            },
-          },
-        });
-
-        if (signupError) {
-          throw new Error(signupError.message);
-        }
-
-        if (!signupData?.session) {
-          setTeacherPassword('');
-
-          setNotice(
-            'Registration submitted. Verify your email, then select Already registered to sign in and redeem your code.'
-          );
-
-          return;
-        }
-      } else {
-        // SIGN IN EXISTING PENDING TEACHER
-
-        const {
-          data: signInData,
-          error: signInError,
-        } = await supabase.auth.signInWithPassword({
-          email,
-          password: teacherPassword,
-        });
-
-        if (signInError) {
-          throw new Error(signInError.message);
-        }
-
-        if (!signInData?.session) {
-          throw new Error('Unable to establish an authenticated session.');
-        }
+      if (!teacherPassword) {
+        throw new Error('Enter your account password.');
       }
 
-      // CALL SECURE REDEMPTION FUNCTION
-
-      const {
-        data: redemptionData,
-        error: redemptionError,
-      } = await supabase.functions.invoke(
-        'redeem-gift-code',
-        {
-          body: { code },
-        }
-      );
-
-      if (redemptionError) {
-        throw new Error(
-          await getFunctionErrorMessage(redemptionError)
-        );
-      }
-
-      if (!redemptionData?.success) {
-        throw new Error(
-          redemptionData?.error ||
-          'Gift code redemption failed.'
-        );
-      }
-
-      setTeacherCode('');
-      setTeacherPassword('');
-
-      setNotice(
-        redemptionData.message ||
-        'Gift code redeemed successfully. Your teacher account is approved.'
-      );
-
-    } catch (error) {
-      setNotice(
-        error?.message ||
-        'Unable to complete the request. Please try again.'
-      );
-    } finally {
-      setTeacherBusy(false);
-    }
-  };
-
-      setNotice(messages[activeTeacherMode] || 'Invalid option.');
-      return;
-    }
-
-    setTeacherBusy(true);
-    setNotice('');
-
-    try {
-      const email = teacherEmail.trim().toLowerCase();
-      const code = teacherCode.trim().toUpperCase();
-
-      if (!email) {
-        throw new Error('Enter your email address.');
-      }
-
-      if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-HJ-NP-Z2-9]{10})$/.test(code)) {
-        throw new Error(
-          'Enter a valid 8-character or 10-character gift code.'
-        );
-      }
-
-      // STEP 1: CREATE A NEW TEACHER ACCOUNT
-      // The database trigger should create a pending teacher profile.
+      // CREATE A NEW TEACHER ACCOUNT
 
       if (teacherCodeAccountMode === 'register') {
         if (!teacherFullName.trim()) {
@@ -2271,14 +2135,14 @@ function AccessPage({ onHome }) {
         // Email confirmation may be required by Supabase.
 
         if (!signupData?.session) {
+          setTeacherPassword('');
           setNotice(
-            'Account registration was submitted. Check your email and complete email verification. Then return here, select Already registered, enter the same email and password, and redeem your gift code. If you already have an account, select Already registered now.'
+            'Registration submitted. Verify your email, then select Already registered, sign in with the same email and password, and redeem your code.'
           );
-
           return;
         }
       } else {
-        // STEP 2: SIGN IN TO AN EXISTING PENDING TEACHER ACCOUNT
+        // SIGN IN TO AN EXISTING PENDING TEACHER ACCOUNT
 
         const {
           data: signInData,
@@ -2294,20 +2158,18 @@ function AccessPage({ onHome }) {
 
         if (!signInData?.session) {
           throw new Error(
-            'Sign-in did not create an authenticated session.'
+            'Unable to establish an authenticated session.'
           );
         }
       }
 
-      // STEP 3: REDEEM CODE THROUGH THE SECURE EDGE FUNCTION
+      // CALL SECURE REDEMPTION FUNCTION
 
       const {
         data: redemptionData,
         error: redemptionError,
       } = await supabase.functions.invoke('redeem-gift-code', {
-        body: {
-          code,
-        },
+        body: { code },
       });
 
       if (redemptionError) {
@@ -2323,10 +2185,8 @@ function AccessPage({ onHome }) {
         );
       }
 
-      // STEP 4: DISPLAY SUCCESS
-
       setTeacherCode('');
-
+      setTeacherPassword('');
       setNotice(
         redemptionData.message ||
           'Gift code redeemed successfully. Your teacher account is approved.'
@@ -2334,12 +2194,13 @@ function AccessPage({ onHome }) {
     } catch (error) {
       setNotice(
         error?.message ||
-          'Unable to complete gift code redemption. Please try again.'
+          'Unable to complete the request. Please try again.'
       );
     } finally {
       setTeacherBusy(false);
     }
   };
+
   // ------------------------------------------------
   // SHOW DIRECTOR DASHBOARD
   // ------------------------------------------------
@@ -2392,7 +2253,6 @@ function AccessPage({ onHome }) {
       </div>
 
       <div className="access-grid">
-
         {/* ==========================================
             SYSTEM DIRECTOR CARD
         ========================================== */}
@@ -2552,6 +2412,7 @@ function AccessPage({ onHome }) {
                   ? 'teacher-tab-active'
                   : ''
               }
+              disabled={teacherBusy}
               onClick={() => changeTeacherMode('login')}
             >
               Log in
@@ -2566,6 +2427,7 @@ function AccessPage({ onHome }) {
                   ? 'teacher-tab-active'
                   : ''
               }
+              disabled={teacherBusy}
               onClick={() => changeTeacherMode('request')}
             >
               Request access
@@ -2580,13 +2442,14 @@ function AccessPage({ onHome }) {
                   ? 'teacher-tab-active'
                   : ''
               }
+              disabled={teacherBusy}
               onClick={() => changeTeacherMode('code')}
             >
               Gift code
             </button>
           </div>
 
-            {/* TEACHER FORM */}
+          {/* TEACHER FORM */}
 
           <form onSubmit={handleTeacherSubmit}>
             {/* ACCOUNT MODE FOR GIFT CODE */}
@@ -2658,9 +2521,10 @@ function AccessPage({ onHome }) {
                 </label>
               )}
 
-            {/* EMAIL FOR GIFT CODE ACCOUNT */}
+            {/* EMAIL FOR LOGIN AND GIFT CODE ACCOUNT */}
 
-            {activeTeacherMode === 'code' ? (
+            {activeTeacherMode === 'code' ||
+            activeTeacherMode === 'login' ? (
               <label>
                 Email address
 
@@ -2688,6 +2552,7 @@ function AccessPage({ onHome }) {
                     setTeacherUsername(event.target.value)
                   }
                   placeholder="Enter teacher username"
+                  disabled={teacherBusy}
                 />
               </label>
             )}
@@ -2883,3 +2748,4 @@ export default function App() {
     </div>
   );
 }
+
