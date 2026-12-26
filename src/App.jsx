@@ -1703,12 +1703,15 @@ function DirectorDashboard({ data, onLogout, busy }) {
     </main>
   );
 }
+
 // --------------------------------------------------
 // TEACHER DASHBOARD
 // --------------------------------------------------
 
 function TeacherDashboard({ teacher, onLogout }) {
   const [activeSection, setActiveSection] = useState('Dashboard');
+  const [logoutBusy, setLogoutBusy] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
 
   const navigation = [
     'Dashboard',
@@ -1723,249 +1726,444 @@ function TeacherDashboard({ teacher, onLogout }) {
     'Settings',
   ];
 
-  const pageStyle = {
-    minHeight: '100vh',
-    background: '#080d16',
-    color: '#f3f6fb',
-    fontFamily: 'inherit',
-    padding: '24px',
-    boxSizing: 'border-box',
-  };
-
   const panelStyle = {
-    background: '#111a28',
-    border: '1px solid rgba(255,255,255,0.09)',
-    borderRadius: '13px',
+    background: 'rgba(18, 22, 30, 0.92)',
+    border: '1px solid rgba(255,255,255,0.10)',
+    borderRadius: '12px',
     padding: '20px',
   };
 
   const mutedStyle = {
     color: '#9ba9ba',
-    fontSize: '13px',
+    fontSize: '12px',
+    lineHeight: 1.6,
   };
 
-  return (
-    <main style={pageStyle}>
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '15px',
-          marginBottom: '25px',
-          paddingBottom: '18px',
-          borderBottom: '1px solid rgba(255,255,255,0.1)',
-        }}
-      >
-        <div>
-          <div style={{ fontSize: '21px', fontWeight: 800 }}>
-            3D ELECTRO <span style={{ color: '#28b9ee' }}>WORLD</span>
-          </div>
-          <div style={mutedStyle}>TEACHER LEARNING PORTAL</div>
-        </div>
+  const handleLogout = async () => {
+    if (logoutBusy) return;
 
+    setLogoutBusy(true);
+    setLogoutError('');
+
+    try {
+      await onLogout();
+    } catch (error) {
+      setLogoutError(
+        error?.message || 'Unable to log out. Please try again.'
+      );
+    } finally {
+      setLogoutBusy(false);
+    }
+  };
+
+  const renderSection = () => {
+    if (activeSection === 'Dashboard') {
+      return (
+        <>
+          <div style={{ marginBottom: '22px' }}>
+            <div
+              style={{
+                color: '#28b9ee',
+                fontSize: '11px',
+                fontWeight: 800,
+                letterSpacing: '1.8px',
+              }}
+            >
+              TEACHER WORKSPACE
+            </div>
+
+            <h1
+              style={{
+                fontSize: 'clamp(25px, 4vw, 36px)',
+                margin: '9px 0',
+              }}
+            >
+              Welcome, {teacher.name || 'Teacher'}
+            </h1>
+
+            <p style={mutedStyle}>
+              Your electrical engineering learning workspace.
+            </p>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns:
+                'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
+              gap: '14px',
+              marginBottom: '18px',
+            }}
+          >
+            <div style={panelStyle}>
+              <div style={mutedStyle}>ACCOUNT STATUS</div>
+              <div
+                style={{
+                  color: '#42d6a4',
+                  fontSize: '21px',
+                  fontWeight: 800,
+                  marginTop: '9px',
+                }}
+              >
+                Approved
+              </div>
+            </div>
+
+            <div style={panelStyle}>
+              <div style={mutedStyle}>PORTAL ROLE</div>
+              <div
+                style={{
+                  fontSize: '21px',
+                  fontWeight: 800,
+                  marginTop: '9px',
+                }}
+              >
+                Teacher
+              </div>
+            </div>
+
+            <div style={panelStyle}>
+              <div style={mutedStyle}>PLATFORM</div>
+              <div
+                style={{
+                  fontSize: '17px',
+                  fontWeight: 800,
+                  marginTop: '9px',
+                }}
+              >
+                3D Electro World
+              </div>
+            </div>
+          </div>
+
+          <div style={panelStyle}>
+            <h2 style={{ fontSize: '17px', margin: '0 0 18px' }}>
+              Teacher account information
+            </h2>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+                gap: '18px',
+              }}
+            >
+              <div>
+                <div style={mutedStyle}>Full name</div>
+                <div style={{ fontWeight: 700, marginTop: '5px' }}>
+                  {teacher.name || 'Teacher'}
+                </div>
+              </div>
+
+              <div style={{ minWidth: 0 }}>
+                <div style={mutedStyle}>Email address</div>
+                <div
+                  style={{
+                    fontWeight: 700,
+                    marginTop: '5px',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  {teacher.email || 'Unavailable'}
+                </div>
+              </div>
+
+              <div style={{ minWidth: 0 }}>
+                <div style={mutedStyle}>Teacher ID</div>
+                <div
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    marginTop: '5px',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  {teacher.id}
+                </div>
+              </div>
+
+              <div>
+                <div style={mutedStyle}>Account status</div>
+                <div
+                  style={{
+                    color: '#42d6a4',
+                    fontWeight: 700,
+                    marginTop: '5px',
+                    textTransform: 'capitalize',
+                  }}
+                >
+                  {teacher.status || 'approved'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ ...panelStyle, marginTop: '18px' }}>
+            <h2 style={{ fontSize: '17px', margin: '0 0 8px' }}>
+              Learning workspace
+            </h2>
+            <p style={mutedStyle}>
+              Your teacher dashboard is active. The learning library,
+              interactive 3D machines, detailed modules, simulations,
+              study materials and assessments will be populated in their
+              respective development stages.
+            </p>
+          </div>
+        </>
+      );
+    }
+
+    if (activeSection === 'My Profile') {
+      return (
+        <div style={panelStyle}>
+          <div style={{ color: '#28b9ee', fontSize: '11px', fontWeight: 800 }}>
+            ACCOUNT DETAILS
+          </div>
+          <h1 style={{ fontSize: '27px', margin: '9px 0 20px' }}>
+            My Profile
+          </h1>
+          <div style={{ display: 'grid', gap: '16px' }}>
+            <div>
+              <div style={mutedStyle}>Full name</div>
+              <b>{teacher.name || 'Teacher'}</b>
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={mutedStyle}>Email address</div>
+              <b style={{ overflowWrap: 'anywhere' }}>
+                {teacher.email || 'Unavailable'}
+              </b>
+            </div>
+            <div>
+              <div style={mutedStyle}>Teacher ID</div>
+              <b style={{ fontSize: '12px', overflowWrap: 'anywhere' }}>
+                {teacher.id}
+              </b>
+            </div>
+            <div>
+              <div style={mutedStyle}>Account status</div>
+              <b style={{ color: '#42d6a4' }}>Approved</b>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (activeSection === 'Settings') {
+      return (
+        <div style={panelStyle}>
+          <h1 style={{ fontSize: '27px', marginTop: 0 }}>Settings</h1>
+          <p style={mutedStyle}>
+            Account and appearance settings will be introduced in a later
+            development stage. Your current account details are available
+            under My Profile.
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div style={panelStyle}>
+        <div
+          style={{
+            color: '#28b9ee',
+            fontSize: '11px',
+            fontWeight: 800,
+            letterSpacing: '1.5px',
+          }}
+        >
+          TEACHER WORKSPACE
+        </div>
+        <h1 style={{ fontSize: '27px', margin: '9px 0' }}>
+          {activeSection}
+        </h1>
+        <p style={mutedStyle}>
+          This section is included in the approved Teacher Portal plan and
+          will be implemented in its scheduled development stage.
+        </p>
         <button
           type="button"
-          onClick={onLogout}
+          onClick={() => setActiveSection('Dashboard')}
           style={{
-            background: '#a91e35',
+            marginTop: '10px',
+            background: '#087fa8',
             color: '#fff',
             border: 0,
             borderRadius: '8px',
-            padding: '11px 18px',
+            padding: '11px 16px',
             cursor: 'pointer',
             fontWeight: 700,
           }}
         >
-          Logout
+          Back to Dashboard
         </button>
-      </header>
+      </div>
+    );
+  };
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(190px, 240px) minmax(0, 1fr)',
-          gap: '22px',
-          alignItems: 'start',
-        }}
-      >
-        <aside style={panelStyle}>
-          <div
+  return (
+    <main
+      style={{
+        minHeight: '100vh',
+        background: '#080b12',
+        color: '#edf3fa',
+        padding: '24px',
+        boxSizing: 'border-box',
+      }}
+    >
+      <style>{`
+        .teacher-dashboard-layout {
+          display: grid;
+          grid-template-columns: minmax(210px, 250px) minmax(0, 1fr);
+          gap: 20px;
+          align-items: start;
+        }
+        .teacher-dashboard-nav {
+          display: grid;
+          gap: 7px;
+        }
+        @media (max-width: 760px) {
+          .teacher-dashboard-layout {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          .teacher-dashboard-nav {
+            grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+          }
+        }
+      `}</style>
+
+      <div style={{ maxWidth: '1400px', margin: '0 auto' }}>
+        <header
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '16px',
+            borderBottom: '1px solid rgba(255,255,255,0.12)',
+            paddingBottom: '20px',
+            marginBottom: '24px',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '21px', fontWeight: 800 }}>
+              3D ELECTRO <span style={{ color: '#28b9ee' }}>WORLD</span>
+            </div>
+            <div
+              style={{
+                color: '#9ba9ba',
+                fontSize: '10px',
+                letterSpacing: '1.7px',
+                marginTop: '4px',
+              }}
+            >
+              TEACHER LEARNING PORTAL
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={logoutBusy}
             style={{
-              fontSize: '11px',
-              letterSpacing: '1.5px',
-              color: '#28b9ee',
-              fontWeight: 800,
-              marginBottom: '15px',
+              background: logoutBusy ? '#555b66' : '#a91e35',
+              color: '#fff',
+              border: 0,
+              borderRadius: '8px',
+              padding: '11px 18px',
+              cursor: logoutBusy ? 'not-allowed' : 'pointer',
+              fontWeight: 700,
+              opacity: logoutBusy ? 0.7 : 1,
             }}
           >
-            TEACHER MENU
+            {logoutBusy ? 'Logging out...' : 'Logout'}
+          </button>
+        </header>
+
+        {logoutError && (
+          <div
+            role="alert"
+            style={{
+              color: '#ff8995',
+              background: 'rgba(255,80,100,0.08)',
+              border: '1px solid rgba(255,80,100,0.25)',
+              borderRadius: '8px',
+              padding: '11px 14px',
+              marginBottom: '16px',
+              fontSize: '12px',
+            }}
+          >
+            {logoutError}
           </div>
+        )}
 
-          <div style={{ display: 'grid', gap: '7px' }}>
-            {navigation.map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setActiveSection(item)}
-                style={{
-                  textAlign: 'left',
-                  padding: '12px',
-                  borderRadius: '8px',
-                  border:
-                    activeSection === item
-                      ? '1px solid rgba(40,185,238,0.5)'
-                      : '1px solid transparent',
-                  background:
-                    activeSection === item
-                      ? 'rgba(40,185,238,0.13)'
-                      : 'transparent',
-                  color:
-                    activeSection === item ? '#65d5ff' : '#c4cedb',
-                  cursor: 'pointer',
-                  fontSize: '13px',
-                  fontWeight: activeSection === item ? 700 : 500,
-                }}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-        </aside>
-
-        <section style={{ minWidth: 0 }}>
-          {activeSection === 'Dashboard' ? (
-            <>
-              <div style={{ marginBottom: '22px' }}>
-                <div style={mutedStyle}>TEACHER WORKSPACE</div>
-                <h1
-                  style={{
-                    fontSize: 'clamp(25px, 4vw, 36px)',
-                    margin: '9px 0',
-                  }}
-                >
-                  Welcome, {teacher.name}
-                </h1>
-                <p style={mutedStyle}>
-                  Your electrical engineering learning workspace.
-                </p>
-              </div>
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns:
-                    'repeat(auto-fit, minmax(180px, 1fr))',
-                  gap: '14px',
-                  marginBottom: '20px',
-                }}
-              >
-                <div style={panelStyle}>
-                  <div style={mutedStyle}>ACCOUNT STATUS</div>
-                  <h2 style={{ color: '#42d6a4', fontSize: '20px' }}>
-                    Approved
-                  </h2>
-                </div>
-
-                <div style={panelStyle}>
-                  <div style={mutedStyle}>PORTAL ROLE</div>
-                  <h2 style={{ fontSize: '20px' }}>Teacher</h2>
-                </div>
-
-                <div style={panelStyle}>
-                  <div style={mutedStyle}>LEARNING PLATFORM</div>
-                  <h2 style={{ fontSize: '20px' }}>3D Electro World</h2>
-                </div>
-              </div>
-
-              <div style={panelStyle}>
-                <h2 style={{ fontSize: '18px', marginTop: 0 }}>
-                  Teacher account information
-                </h2>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gap: '14px',
-                    overflowWrap: 'anywhere',
-                  }}
-                >
-                  <div>
-                    <div style={mutedStyle}>Full name</div>
-                    <b>{teacher.name}</b>
-                  </div>
-
-                  <div>
-                    <div style={mutedStyle}>Email address</div>
-                    <b>{teacher.email}</b>
-                  </div>
-
-                  <div>
-                    <div style={mutedStyle}>Teacher ID</div>
-                    <b style={{ fontSize: '12px' }}>{teacher.id}</b>
-                  </div>
-
-                  <div>
-                    <div style={mutedStyle}>Account status</div>
-                    <b style={{ color: '#42d6a4' }}>Approved</b>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ ...panelStyle, marginTop: '18px' }}>
-                <h2 style={{ fontSize: '17px', marginTop: 0 }}>
-                  Learning workspace
-                </h2>
-                <p style={mutedStyle}>
-                  Your dashboard is ready. The learning library, 3D
-                  machines, modules, simulations, study materials and
-                  assessments will be added in their respective
-                  development stages.
-                </p>
-              </div>
-            </>
-          ) : (
-            <div style={panelStyle}>
-              <div style={mutedStyle}>TEACHER WORKSPACE</div>
-              <h1 style={{ fontSize: '27px' }}>{activeSection}</h1>
-              <p style={mutedStyle}>
-                This section is scheduled for development in the next
-                stage. Your approved dashboard navigation is ready.
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveSection('Dashboard')}
-                style={{
-                  background: '#087fa8',
-                  color: '#fff',
-                  border: 0,
-                  borderRadius: '8px',
-                  padding: '11px 16px',
-                  cursor: 'pointer',
-                  fontWeight: 700,
-                }}
-              >
-                Back to Dashboard
-              </button>
+        <div className="teacher-dashboard-layout">
+          <aside style={panelStyle}>
+            <div
+              style={{
+                color: '#28b9ee',
+                fontSize: '11px',
+                letterSpacing: '1.5px',
+                fontWeight: 800,
+                marginBottom: '14px',
+              }}
+            >
+              TEACHER MENU
             </div>
-          )}
-        </section>
-      </div>
 
-      <footer
-        style={{
-          textAlign: 'center',
-          color: '#78879a',
-          fontSize: '11px',
-          marginTop: '35px',
-        }}
-      >
-        DESIGNED AND DEVELOPED BY RAVIRAJ MAHAJAN
-      </footer>
+            <div className="teacher-dashboard-nav">
+              {navigation.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setActiveSection(item)}
+                  aria-current={activeSection === item ? 'page' : undefined}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '12px',
+                    borderRadius: '8px',
+                    border:
+                      activeSection === item
+                        ? '1px solid rgba(40,185,238,0.5)'
+                        : '1px solid transparent',
+                    background:
+                      activeSection === item
+                        ? 'rgba(40,185,238,0.13)'
+                        : 'transparent',
+                    color:
+                      activeSection === item ? '#65d5ff' : '#c4cedb',
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                    fontWeight: activeSection === item ? 700 : 500,
+                  }}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          </aside>
+
+          <section style={{ minWidth: 0 }}>
+            {renderSection()}
+          </section>
+        </div>
+
+        <footer
+          style={{
+            textAlign: 'center',
+            color: '#78879a',
+            fontSize: '10px',
+            marginTop: '35px',
+          }}
+        >
+          DESIGNED AND DEVELOPED BY RAVIRAJ MAHAJAN
+        </footer>
+      </div>
     </main>
   );
 }
+
 // --------------------------------------------------
 // ACCESS PAGE
 // --------------------------------------------------
@@ -1982,7 +2180,8 @@ function AccessPage({ onHome }) {
   const [teacherCodeAccountMode, setTeacherCodeAccountMode] =
     useState('register');
   const [teacherBusy, setTeacherBusy] = useState(false);
-const [teacherDashboard, setTeacherDashboard] = useState(null);
+  const [teacherDashboard, setTeacherDashboard] = useState(null);
+
   // SYSTEM DIRECTOR STATES
 
   const [directorMode, setDirectorMode] = useState('setup');
@@ -2230,18 +2429,24 @@ const [teacherDashboard, setTeacherDashboard] = useState(null);
     setNotice('');
 
     try {
-      // ==========================================
-      // TEACHER LOGIN
-      // ==========================================
+      // REQUEST ACCESS IS A SEPARATE WORKFLOW.
+      if (activeTeacherMode === 'request') {
+        setNotice(
+          'The teacher access request workflow is not connected yet.'
+        );
+        return;
+      }
+
+      // ------------------------------------------
+      // APPROVED TEACHER LOGIN
+      // ------------------------------------------
 
       if (activeTeacherMode === 'login') {
         const email = teacherEmail.trim().toLowerCase();
 
         if (!email || !teacherPassword) {
-          throw new Error('Enter your email and password.');
+          throw new Error('Enter your email address and password.');
         }
-
-        // STEP 1: AUTHENTICATE
 
         const {
           data: authData,
@@ -2258,10 +2463,8 @@ const [teacherDashboard, setTeacherDashboard] = useState(null);
         const user = authData?.user;
 
         if (!user) {
-          throw new Error('Authentication failed.');
+          throw new Error('Authentication failed. Please try again.');
         }
-
-        // STEP 2: VERIFY TEACHER PROFILE
 
         const {
           data: profile,
@@ -2275,19 +2478,16 @@ const [teacherDashboard, setTeacherDashboard] = useState(null);
         if (profileError) {
           await supabase.auth.signOut();
           throw new Error(
-            'Unable to verify teacher profile: ' +
-              profileError.message
+            `Unable to verify teacher profile: ${profileError.message}`
           );
         }
 
         if (!profile || profile.role !== 'teacher') {
           await supabase.auth.signOut();
           throw new Error(
-            'Access denied. This is not a teacher account.'
+            'Access denied. This is not an approved teacher account.'
           );
         }
-
-        // STEP 3: CHECK ACCOUNT APPROVAL
 
         if (profile.status !== 'approved') {
           await supabase.auth.signOut();
@@ -2295,20 +2495,18 @@ const [teacherDashboard, setTeacherDashboard] = useState(null);
           const statusMessages = {
             pending:
               'Your teacher account is awaiting approval or gift-code redemption.',
-            rejected:
-              'Your teacher access request was rejected.',
-            disabled:
-              'Your teacher account has been disabled.',
+            rejected: 'Your teacher access request was rejected.',
+            disabled: 'Your teacher account has been disabled.',
           };
 
           throw new Error(
             statusMessages[profile.status] ||
-              'Your account is not authorised.'
+              'Your teacher account is not authorised.'
           );
         }
 
-        // STEP 4: RECORD LOGIN ACTIVITY
-
+        // Record login activity. A history insert failure must not
+        // invalidate an otherwise successful authenticated login.
         const { error: historyError } = await supabase
           .from('teacher_login_history')
           .insert({
@@ -2316,40 +2514,30 @@ const [teacherDashboard, setTeacherDashboard] = useState(null);
             login_method: 'password',
           });
 
-        setTeacherPassword('');
-
         if (historyError) {
           console.error(
-            'Login history error:',
+            'Teacher login history could not be recorded:',
             historyError.message
-          );
-
-          setNotice(
-            'Teacher sign-in successful, but login activity could not be recorded.'
-          );
-        } else {
-          setNotice(
-            `Teacher sign-in successful. Welcome, ${profile.full_name || 'Teacher'}.`
           );
         }
 
+        setTeacherPassword('');
+        setTeacherDashboard({
+          name:
+            profile.full_name ||
+            user.user_metadata?.full_name ||
+            'Teacher',
+          email: user.email || email,
+          id: user.id,
+          status: profile.status,
+        });
+        setNotice('');
         return;
       }
 
-      // ==========================================
-      // REQUEST ACCESS
-      // ==========================================
-
-      if (activeTeacherMode === 'request') {
-        setNotice(
-          'The teacher access request workflow is not connected yet.'
-        );
-        return;
-      }
-
-      // ==========================================
+      // ------------------------------------------
       // GIFT CODE REDEMPTION
-      // ==========================================
+      // ------------------------------------------
 
       const email = teacherEmail.trim().toLowerCase();
       const code = teacherCode.trim().toUpperCase();
@@ -2358,19 +2546,17 @@ const [teacherDashboard, setTeacherDashboard] = useState(null);
         throw new Error('Enter your email address.');
       }
 
-      if (
-        !/^(?:[A-HJ-NP-Z2-9]{8}|[A-HJ-NP-Z2-9]{10})$/.test(code)
-      ) {
+      if (!teacherPassword) {
+        throw new Error('Enter your password.');
+      }
+
+      if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-HJ-NP-Z2-9]{10})$/.test(code)) {
         throw new Error(
-          'Enter a valid 8 or 10 character gift code.'
+          'Enter a valid 8-character or 10-character gift code.'
         );
       }
 
-      if (!teacherPassword) {
-        throw new Error('Enter your account password.');
-      }
-
-      // CREATE A NEW TEACHER ACCOUNT
+      let authenticatedUser = null;
 
       if (teacherCodeAccountMode === 'register') {
         if (!teacherFullName.trim()) {
@@ -2394,8 +2580,10 @@ const [teacherDashboard, setTeacherDashboard] = useState(null);
           throw new Error(signupError.message);
         }
 
-        // Email confirmation may be required by Supabase.
+        authenticatedUser = signupData?.user || null;
 
+        // If email confirmation is enabled, Supabase does not return
+        // a session until the email address has been verified.
         if (!signupData?.session) {
           setTeacherPassword('');
           setNotice(
@@ -2404,8 +2592,6 @@ const [teacherDashboard, setTeacherDashboard] = useState(null);
           return;
         }
       } else {
-        // SIGN IN TO AN EXISTING PENDING TEACHER ACCOUNT
-
         const {
           data: signInData,
           error: signInError,
@@ -2418,14 +2604,27 @@ const [teacherDashboard, setTeacherDashboard] = useState(null);
           throw new Error(signInError.message);
         }
 
-        if (!signInData?.session) {
+        if (!signInData?.session || !signInData?.user) {
           throw new Error(
-            'Unable to establish an authenticated session.'
+            'Unable to establish an authenticated teacher session.'
           );
         }
+
+        authenticatedUser = signInData.user;
       }
 
-      // CALL SECURE REDEMPTION FUNCTION
+      if (!authenticatedUser?.id) {
+        const {
+          data: userData,
+          error: userError,
+        } = await supabase.auth.getUser();
+
+        if (userError || !userData?.user) {
+          throw new Error('Unable to verify the signed-in teacher account.');
+        }
+
+        authenticatedUser = userData.user;
+      }
 
       const {
         data: redemptionData,
@@ -2442,17 +2641,64 @@ const [teacherDashboard, setTeacherDashboard] = useState(null);
 
       if (!redemptionData?.success) {
         throw new Error(
-          redemptionData?.error ||
-            'Gift code redemption failed.'
+          redemptionData?.error || 'Gift code redemption failed.'
+        );
+      }
+
+      // Verify the account is approved before opening the dashboard.
+      const {
+        data: approvedProfile,
+        error: approvedProfileError,
+      } = await supabase
+        .from('profiles')
+        .select('role, status, full_name')
+        .eq('id', authenticatedUser.id)
+        .maybeSingle();
+
+      if (approvedProfileError) {
+        throw new Error(
+          `Redemption succeeded, but profile verification failed: ${approvedProfileError.message}`
+        );
+      }
+
+      if (
+        !approvedProfile ||
+        approvedProfile.role !== 'teacher' ||
+        approvedProfile.status !== 'approved'
+      ) {
+        throw new Error(
+          'The code was processed, but the teacher profile is not approved. Contact the System Director.'
+        );
+      }
+
+      // Record the successful first access after code redemption.
+      const { error: redemptionHistoryError } = await supabase
+        .from('teacher_login_history')
+        .insert({
+          teacher_id: authenticatedUser.id,
+          login_method: 'gift_code',
+        });
+
+      if (redemptionHistoryError) {
+        console.error(
+          'Gift-code login history could not be recorded:',
+          redemptionHistoryError.message
         );
       }
 
       setTeacherCode('');
       setTeacherPassword('');
-      setNotice(
-        redemptionData.message ||
-          'Gift code redeemed successfully. Your teacher account is approved.'
-      );
+      setTeacherDashboard({
+        name:
+          approvedProfile.full_name ||
+          authenticatedUser.user_metadata?.full_name ||
+          teacherFullName.trim() ||
+          'Teacher',
+        email: authenticatedUser.email || email,
+        id: authenticatedUser.id,
+        status: approvedProfile.status,
+      });
+      setNotice('');
     } catch (error) {
       setNotice(
         error?.message ||
@@ -2464,8 +2710,37 @@ const [teacherDashboard, setTeacherDashboard] = useState(null);
   };
 
   // ------------------------------------------------
+  // TEACHER LOGOUT
+  // ------------------------------------------------
+
+  const handleTeacherLogout = async () => {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    setTeacherDashboard(null);
+    setTeacherEmail('');
+    setTeacherPassword('');
+    setTeacherCode('');
+    setActiveTeacherMode('login');
+    setTeacherCodeAccountMode('register');
+    setNotice('');
+  };
+
+  // ------------------------------------------------
   // SHOW DIRECTOR DASHBOARD
   // ------------------------------------------------
+
+  if (teacherDashboard) {
+    return (
+      <TeacherDashboard
+        teacher={teacherDashboard}
+        onLogout={handleTeacherLogout}
+      />
+    );
+  }
 
   if (dashboardData) {
     return (
