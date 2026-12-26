@@ -1982,7 +1982,7 @@ function AccessPage({ onHome }) {
   const [teacherCodeAccountMode, setTeacherCodeAccountMode] =
     useState('register');
   const [teacherBusy, setTeacherBusy] = useState(false);
-
+const [teacherDashboard, setTeacherDashboard] = useState(null);
   // SYSTEM DIRECTOR STATES
 
   const [directorMode, setDirectorMode] = useState('setup');
