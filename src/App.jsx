@@ -1703,7 +1703,269 @@ function DirectorDashboard({ data, onLogout, busy }) {
     </main>
   );
 }
+// --------------------------------------------------
+// TEACHER DASHBOARD
+// --------------------------------------------------
 
+function TeacherDashboard({ teacher, onLogout }) {
+  const [activeSection, setActiveSection] = useState('Dashboard');
+
+  const navigation = [
+    'Dashboard',
+    'Learning Library',
+    '3D Machines',
+    'Learning Modules',
+    'Simulations',
+    'Study Materials',
+    'Tests & Assessment',
+    'My Progress',
+    'My Profile',
+    'Settings',
+  ];
+
+  const pageStyle = {
+    minHeight: '100vh',
+    background: '#080d16',
+    color: '#f3f6fb',
+    fontFamily: 'inherit',
+    padding: '24px',
+    boxSizing: 'border-box',
+  };
+
+  const panelStyle = {
+    background: '#111a28',
+    border: '1px solid rgba(255,255,255,0.09)',
+    borderRadius: '13px',
+    padding: '20px',
+  };
+
+  const mutedStyle = {
+    color: '#9ba9ba',
+    fontSize: '13px',
+  };
+
+  return (
+    <main style={pageStyle}>
+      <header
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '15px',
+          marginBottom: '25px',
+          paddingBottom: '18px',
+          borderBottom: '1px solid rgba(255,255,255,0.1)',
+        }}
+      >
+        <div>
+          <div style={{ fontSize: '21px', fontWeight: 800 }}>
+            3D ELECTRO <span style={{ color: '#28b9ee' }}>WORLD</span>
+          </div>
+          <div style={mutedStyle}>TEACHER LEARNING PORTAL</div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onLogout}
+          style={{
+            background: '#a91e35',
+            color: '#fff',
+            border: 0,
+            borderRadius: '8px',
+            padding: '11px 18px',
+            cursor: 'pointer',
+            fontWeight: 700,
+          }}
+        >
+          Logout
+        </button>
+      </header>
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(190px, 240px) minmax(0, 1fr)',
+          gap: '22px',
+          alignItems: 'start',
+        }}
+      >
+        <aside style={panelStyle}>
+          <div
+            style={{
+              fontSize: '11px',
+              letterSpacing: '1.5px',
+              color: '#28b9ee',
+              fontWeight: 800,
+              marginBottom: '15px',
+            }}
+          >
+            TEACHER MENU
+          </div>
+
+          <div style={{ display: 'grid', gap: '7px' }}>
+            {navigation.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setActiveSection(item)}
+                style={{
+                  textAlign: 'left',
+                  padding: '12px',
+                  borderRadius: '8px',
+                  border:
+                    activeSection === item
+                      ? '1px solid rgba(40,185,238,0.5)'
+                      : '1px solid transparent',
+                  background:
+                    activeSection === item
+                      ? 'rgba(40,185,238,0.13)'
+                      : 'transparent',
+                  color:
+                    activeSection === item ? '#65d5ff' : '#c4cedb',
+                  cursor: 'pointer',
+                  fontSize: '13px',
+                  fontWeight: activeSection === item ? 700 : 500,
+                }}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        <section style={{ minWidth: 0 }}>
+          {activeSection === 'Dashboard' ? (
+            <>
+              <div style={{ marginBottom: '22px' }}>
+                <div style={mutedStyle}>TEACHER WORKSPACE</div>
+                <h1
+                  style={{
+                    fontSize: 'clamp(25px, 4vw, 36px)',
+                    margin: '9px 0',
+                  }}
+                >
+                  Welcome, {teacher.name}
+                </h1>
+                <p style={mutedStyle}>
+                  Your electrical engineering learning workspace.
+                </p>
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(180px, 1fr))',
+                  gap: '14px',
+                  marginBottom: '20px',
+                }}
+              >
+                <div style={panelStyle}>
+                  <div style={mutedStyle}>ACCOUNT STATUS</div>
+                  <h2 style={{ color: '#42d6a4', fontSize: '20px' }}>
+                    Approved
+                  </h2>
+                </div>
+
+                <div style={panelStyle}>
+                  <div style={mutedStyle}>PORTAL ROLE</div>
+                  <h2 style={{ fontSize: '20px' }}>Teacher</h2>
+                </div>
+
+                <div style={panelStyle}>
+                  <div style={mutedStyle}>LEARNING PLATFORM</div>
+                  <h2 style={{ fontSize: '20px' }}>3D Electro World</h2>
+                </div>
+              </div>
+
+              <div style={panelStyle}>
+                <h2 style={{ fontSize: '18px', marginTop: 0 }}>
+                  Teacher account information
+                </h2>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gap: '14px',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  <div>
+                    <div style={mutedStyle}>Full name</div>
+                    <b>{teacher.name}</b>
+                  </div>
+
+                  <div>
+                    <div style={mutedStyle}>Email address</div>
+                    <b>{teacher.email}</b>
+                  </div>
+
+                  <div>
+                    <div style={mutedStyle}>Teacher ID</div>
+                    <b style={{ fontSize: '12px' }}>{teacher.id}</b>
+                  </div>
+
+                  <div>
+                    <div style={mutedStyle}>Account status</div>
+                    <b style={{ color: '#42d6a4' }}>Approved</b>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ ...panelStyle, marginTop: '18px' }}>
+                <h2 style={{ fontSize: '17px', marginTop: 0 }}>
+                  Learning workspace
+                </h2>
+                <p style={mutedStyle}>
+                  Your dashboard is ready. The learning library, 3D
+                  machines, modules, simulations, study materials and
+                  assessments will be added in their respective
+                  development stages.
+                </p>
+              </div>
+            </>
+          ) : (
+            <div style={panelStyle}>
+              <div style={mutedStyle}>TEACHER WORKSPACE</div>
+              <h1 style={{ fontSize: '27px' }}>{activeSection}</h1>
+              <p style={mutedStyle}>
+                This section is scheduled for development in the next
+                stage. Your approved dashboard navigation is ready.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveSection('Dashboard')}
+                style={{
+                  background: '#087fa8',
+                  color: '#fff',
+                  border: 0,
+                  borderRadius: '8px',
+                  padding: '11px 16px',
+                  cursor: 'pointer',
+                  fontWeight: 700,
+                }}
+              >
+                Back to Dashboard
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <footer
+        style={{
+          textAlign: 'center',
+          color: '#78879a',
+          fontSize: '11px',
+          marginTop: '35px',
+        }}
+      >
+        DESIGNED AND DEVELOPED BY RAVIRAJ MAHAJAN
+      </footer>
+    </main>
+  );
+}
 // --------------------------------------------------
 // ACCESS PAGE
 // --------------------------------------------------
