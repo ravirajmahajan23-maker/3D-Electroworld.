@@ -2516,7 +2516,7 @@ function AccessPage({ onHome }) {
 
   // SYSTEM DIRECTOR STATES
 
-  const [directorMode, setDirectorMode] = useState('setup');
+  const [directorMode, setDirectorMode] = useState('login');
   const [directorEmail, setDirectorEmail] = useState('');
   const [directorPassword, setDirectorPassword] = useState('');
   const [directorSetupCode, setDirectorSetupCode] = useState('');
@@ -3382,24 +3382,7 @@ function AccessPage({ onHome }) {
 
             {/* SETUP CODE ONLY DURING FIRST-TIME SETUP */}
 
-            {directorMode === 'setup' && (
-              <label>
-                Private setup code
-
-                <input
-                  type="password"
-                  required
-                  autoComplete="off"
-                  value={directorSetupCode}
-                  onChange={(event) =>
-                    setDirectorSetupCode(event.target.value)
-                  }
-                  placeholder="Enter your private setup code"
-                  disabled={busy}
-                />
-              </label>
-            )}
-
+           
             <button
               className="button-primary access-submit"
               type="submit"
