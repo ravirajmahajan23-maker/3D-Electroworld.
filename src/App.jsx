@@ -1309,10 +1309,334 @@ function GiftCodeManagement() {
 }
 
 // --------------------------------------------------
+// TEACHER REQUEST MANAGEMENT
+// --------------------------------------------------
+
+function TeacherRequestManagement({ onReviewed = async () => {} }) {
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState('');
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const panelStyle = {
+    background: 'rgba(18, 22, 30, 0.88)',
+    border: '1px solid rgba(255,255,255,0.10)',
+    borderRadius: '12px',
+    padding: '18px',
+  };
+
+  const actionButtonStyle = {
+    border: 0,
+    borderRadius: '7px',
+    padding: '9px 12px',
+    color: '#fff',
+    fontWeight: 700,
+    cursor: 'pointer',
+    fontSize: '12px',
+  };
+
+  const formatRequestDate = (value) => {
+    if (!value) return 'Unavailable';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Unavailable';
+    return date.toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+  };
+
+  const loadRequests = async () => {
+    setLoading(true);
+    setError('');
+
+    try {
+      const { data, error: functionError } =
+        await supabase.functions.invoke('director-teacher-requests', {
+          body: { action: 'list' },
+        });
+
+      if (functionError) {
+        throw new Error(await getFunctionErrorMessage(functionError));
+      }
+
+      if (!data?.success) {
+        throw new Error(data?.error || 'Unable to load teacher requests.');
+      }
+
+      setRequests(data.requests || []);
+    } catch (requestError) {
+      setError(requestError?.message || 'Unable to load teacher requests.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadRequests();
+  }, []);
+
+  const handleDecision = async (request, decision) => {
+    if (savingId) return;
+
+    setSavingId(request.id);
+    setError('');
+    setMessage('');
+
+    try {
+      const { data, error: functionError } =
+        await supabase.functions.invoke('director-teacher-requests', {
+          body: {
+            action: 'review',
+            requestId: request.id,
+            decision,
+          },
+        });
+
+      if (functionError) {
+        throw new Error(await getFunctionErrorMessage(functionError));
+      }
+
+      if (!data?.success) {
+        throw new Error(data?.error || 'Unable to update teacher request.');
+      }
+
+      setMessage(
+        `${request.full_name || 'Teacher'} has been ${decision}.`
+      );
+
+      await loadRequests();
+
+      try {
+        await onReviewed();
+      } catch (refreshError) {
+        setError(
+          `Request updated, but dashboard refresh failed: ${refreshError?.message || 'Unknown error'}`
+        );
+      }
+    } catch (requestError) {
+      setError(requestError?.message || 'Unable to update teacher request.');
+    } finally {
+      setSavingId('');
+    }
+  };
+
+  const pendingCount = requests.filter(
+    (request) => request.status === 'pending'
+  ).length;
+
+  return (
+    <section style={{ marginBottom: '34px' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '12px',
+          marginBottom: '15px',
+        }}
+      >
+        <div>
+          <h2 style={{ fontSize: '18px', margin: 0 }}>
+            Teacher Access Requests
+          </h2>
+          <p
+            style={{
+              color: '#9ba9ba',
+              fontSize: '12px',
+              margin: '7px 0 0',
+            }}
+          >
+            Review and decide requests from teachers without gift codes.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={loadRequests}
+          disabled={loading || Boolean(savingId)}
+          style={{
+            ...actionButtonStyle,
+            background: '#303947',
+            opacity: loading || savingId ? 0.6 : 1,
+          }}
+        >
+          {loading ? 'Loading...' : 'Refresh requests'}
+        </button>
+      </div>
+
+      <div style={panelStyle}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '12px',
+            flexWrap: 'wrap',
+            marginBottom: '15px',
+          }}
+        >
+          <strong style={{ fontSize: '14px' }}>Submitted requests</strong>
+          <span style={{ color: '#f2c66d', fontSize: '12px', fontWeight: 700 }}>
+            {pendingCount} pending
+          </span>
+        </div>
+
+        {message && (
+          <p role="status" style={{ color: '#42d6a4', fontSize: '12px' }}>
+            {message}
+          </p>
+        )}
+
+        {error && (
+          <p role="alert" style={{ color: '#ff7785', fontSize: '12px' }}>
+            {error}
+          </p>
+        )}
+
+        {loading ? (
+          <p style={{ color: '#9ba9ba', fontSize: '12px' }}>
+            Loading teacher requests...
+          </p>
+        ) : requests.length === 0 ? (
+          <p style={{ color: '#9ba9ba', fontSize: '12px' }}>
+            No teacher access requests have been submitted yet.
+          </p>
+        ) : (
+          <div style={{ display: 'grid', gap: '12px' }}>
+            {requests.map((request) => {
+              const isPending = request.status === 'pending';
+              const statusColor =
+                request.status === 'approved'
+                  ? '#42d6a4'
+                  : request.status === 'rejected'
+                    ? '#ff7785'
+                    : '#f2c66d';
+
+              return (
+                <article
+                  key={request.id}
+                  style={{
+                    border: '1px solid rgba(255,255,255,0.08)',
+                    borderRadius: '9px',
+                    padding: '15px',
+                    background: 'rgba(255,255,255,0.02)',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      flexWrap: 'wrap',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ fontSize: '14px' }}>
+                        {request.full_name || 'Unnamed Teacher'}
+                      </strong>
+                      <div
+                        style={{
+                          color: '#aebaca',
+                          fontSize: '12px',
+                          marginTop: '5px',
+                          overflowWrap: 'anywhere',
+                        }}
+                      >
+                        {request.email || 'Email unavailable'}
+                      </div>
+                    </div>
+
+                    <span
+                      style={{
+                        color: statusColor,
+                        fontSize: '11px',
+                        fontWeight: 800,
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {request.status}
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'grid',
+                      gap: '6px',
+                      color: '#9ba9ba',
+                      fontSize: '11px',
+                      marginTop: '12px',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    <div>Institution: {request.institution || 'Not provided'}</div>
+                    <div>Submitted: {formatRequestDate(request.created_at)}</div>
+                    <div>Account ID: {request.user_id}</div>
+                    {request.message && (
+                      <div
+                        style={{
+                          color: '#c7d2df',
+                          marginTop: '4px',
+                          whiteSpace: 'pre-wrap',
+                        }}
+                      >
+                        Message: {request.message}
+                      </div>
+                    )}
+                  </div>
+
+                  {isPending && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: '9px',
+                        flexWrap: 'wrap',
+                        marginTop: '15px',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        disabled={Boolean(savingId)}
+                        onClick={() => handleDecision(request, 'approved')}
+                        style={{
+                          ...actionButtonStyle,
+                          background: '#176c50',
+                          opacity: savingId ? 0.6 : 1,
+                        }}
+                      >
+                        {savingId === request.id ? 'Processing...' : 'Approve'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(savingId)}
+                        onClick={() => handleDecision(request, 'rejected')}
+                        style={{
+                          ...actionButtonStyle,
+                          background: '#7d2938',
+                          opacity: savingId ? 0.6 : 1,
+                        }}
+                      >
+                        {savingId === request.id ? 'Processing...' : 'Reject'}
+                      </button>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// --------------------------------------------------
 // SYSTEM DIRECTOR DASHBOARD
 // --------------------------------------------------
 
-function DirectorDashboard({ data, onLogout, busy }) {
+function DirectorDashboard({ data, onLogout, busy, onRefresh }) {
   const [search, setSearch] = useState('');
 
   const teachers = data?.teachers || [];
@@ -1468,6 +1792,10 @@ function DirectorDashboard({ data, onLogout, busy }) {
             </div>
           ))}
         </div>
+
+        {/* TEACHER ACCESS REQUEST MANAGEMENT */}
+
+        <TeacherRequestManagement onReviewed={onRefresh} />
 
         {/* GIFT CODE MANAGEMENT */}
 
@@ -2179,6 +2507,10 @@ function AccessPage({ onHome }) {
   const [teacherCode, setTeacherCode] = useState('');
   const [teacherCodeAccountMode, setTeacherCodeAccountMode] =
     useState('register');
+  const [teacherRequestAccountMode, setTeacherRequestAccountMode] =
+    useState('register');
+  const [teacherInstitution, setTeacherInstitution] = useState('');
+  const [teacherRequestMessage, setTeacherRequestMessage] = useState('');
   const [teacherBusy, setTeacherBusy] = useState(false);
   const [teacherDashboard, setTeacherDashboard] = useState(null);
 
@@ -2395,6 +2727,27 @@ function AccessPage({ onHome }) {
   };
 
   // ------------------------------------------------
+  // REFRESH SYSTEM DIRECTOR DASHBOARD DATA
+  // ------------------------------------------------
+
+  const refreshDirectorDashboard = async () => {
+    const { data, error } = await supabase.functions.invoke(
+      'director-dashboard',
+      { body: {} }
+    );
+
+    if (error) {
+      throw new Error(await getFunctionErrorMessage(error));
+    }
+
+    if (!data?.success) {
+      throw new Error(data?.error || 'Unable to refresh dashboard.');
+    }
+
+    setDashboardData(data);
+  };
+
+  // ------------------------------------------------
   // CHANGE DIRECTOR MODE
   // ------------------------------------------------
 
@@ -2429,10 +2782,160 @@ function AccessPage({ onHome }) {
     setNotice('');
 
     try {
-      // REQUEST ACCESS IS A SEPARATE WORKFLOW.
+      // ------------------------------------------
+      // TEACHER REQUEST ACCESS
+      // ------------------------------------------
+
       if (activeTeacherMode === 'request') {
+        const email = teacherEmail.trim().toLowerCase();
+        const fullName = teacherFullName.trim();
+        const institution = teacherInstitution.trim();
+        const requestMessage = teacherRequestMessage.trim();
+
+        if (!email || !teacherPassword) {
+          throw new Error('Enter your email address and password.');
+        }
+
+        let requestUser = null;
+
+        if (teacherRequestAccountMode === 'register') {
+          if (!fullName) {
+            throw new Error('Enter your full name.');
+          }
+
+          const {
+            data: signupData,
+            error: signupError,
+          } = await supabase.auth.signUp({
+            email,
+            password: teacherPassword,
+            options: {
+              data: { full_name: fullName },
+            },
+          });
+
+          if (signupError) {
+            throw new Error(signupError.message);
+          }
+
+          requestUser = signupData?.user || null;
+
+          // Email confirmation is enabled. A request is inserted only
+          // after the teacher verifies the email and has a session.
+          if (!signupData?.session) {
+            setTeacherPassword('');
+            setTeacherRequestAccountMode('existing');
+            setNotice(
+              'Registration submitted. Verify your email, then return to Request Access, choose Existing account, enter the same email and password, and submit your approval request.'
+            );
+            return;
+          }
+        } else {
+          const {
+            data: signInData,
+            error: signInError,
+          } = await supabase.auth.signInWithPassword({
+            email,
+            password: teacherPassword,
+          });
+
+          if (signInError) {
+            throw new Error(signInError.message);
+          }
+
+          if (!signInData?.session || !signInData?.user) {
+            throw new Error(
+              'Unable to establish an authenticated teacher session.'
+            );
+          }
+
+          requestUser = signInData.user;
+        }
+
+        if (!requestUser?.id) {
+          const { data: userData, error: userError } =
+            await supabase.auth.getUser();
+
+          if (userError || !userData?.user) {
+            throw new Error(
+              'Unable to verify the signed-in teacher account.'
+            );
+          }
+
+          requestUser = userData.user;
+        }
+
+        const {
+          data: requestProfile,
+          error: requestProfileError,
+        } = await supabase
+          .from('profiles')
+          .select('role, status, full_name')
+          .eq('id', requestUser.id)
+          .maybeSingle();
+
+        if (requestProfileError) {
+          await supabase.auth.signOut();
+          throw new Error(
+            `Unable to verify teacher profile: ${requestProfileError.message}`
+          );
+        }
+
+        if (!requestProfile || requestProfile.role !== 'teacher') {
+          await supabase.auth.signOut();
+          throw new Error('Only teacher accounts can request access.');
+        }
+
+        if (requestProfile.status === 'approved') {
+          await supabase.auth.signOut();
+          throw new Error(
+            'This teacher account is already approved. Use the Log in tab.'
+          );
+        }
+
+        if (requestProfile.status === 'disabled') {
+          await supabase.auth.signOut();
+          throw new Error(
+            'This teacher account is disabled. Contact the System Director.'
+          );
+        }
+
+        // Submit through the authenticated database procedure. The database
+        // derives the user ID from auth.uid() and prevents duplicate requests.
+        const { data: submissionData, error: submissionError } =
+          await supabase.rpc('submit_teacher_access_request', {
+            p_full_name:
+              fullName ||
+              requestProfile.full_name ||
+              requestUser.user_metadata?.full_name ||
+              email.split('@')[0],
+            p_institution: institution || null,
+            p_message: requestMessage || null,
+          });
+
+        if (submissionError) {
+          await supabase.auth.signOut();
+          throw new Error(
+            `Unable to submit access request: ${submissionError.message}`
+          );
+        }
+
+        if (!submissionData?.success) {
+          await supabase.auth.signOut();
+          setTeacherPassword('');
+          throw new Error(
+            submissionData?.error || 'Teacher access request could not be submitted.'
+          );
+        }
+
+        // End the pending account session after request submission.
+        await supabase.auth.signOut();
+        setTeacherPassword('');
+        setTeacherRequestAccountMode('existing');
+        setTeacherRequestMessage('');
         setNotice(
-          'The teacher access request workflow is not connected yet.'
+          submissionData.message ||
+            'Your access request has been submitted successfully. Your account will be available after the System Director approves it.'
         );
         return;
       }
@@ -2748,6 +3251,7 @@ function AccessPage({ onHome }) {
         data={dashboardData}
         onLogout={handleDirectorLogout}
         busy={busy}
+        onRefresh={refreshDirectorDashboard}
       />
     );
   }
@@ -2989,6 +3493,52 @@ function AccessPage({ onHome }) {
           {/* TEACHER FORM */}
 
           <form onSubmit={handleTeacherSubmit}>
+            {/* ACCOUNT MODE FOR REQUEST ACCESS */}
+
+            {activeTeacherMode === 'request' && (
+              <div
+                className="teacher-tabs"
+                role="tablist"
+                aria-label="Teacher request account options"
+                style={{ marginBottom: '16px' }}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={teacherRequestAccountMode === 'register'}
+                  className={
+                    teacherRequestAccountMode === 'register'
+                      ? 'teacher-tab-active'
+                      : ''
+                  }
+                  disabled={teacherBusy}
+                  onClick={() => {
+                    setTeacherRequestAccountMode('register');
+                    setNotice('');
+                  }}
+                >
+                  Create account
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={teacherRequestAccountMode === 'existing'}
+                  className={
+                    teacherRequestAccountMode === 'existing'
+                      ? 'teacher-tab-active'
+                      : ''
+                  }
+                  disabled={teacherBusy}
+                  onClick={() => {
+                    setTeacherRequestAccountMode('existing');
+                    setNotice('');
+                  }}
+                >
+                  Existing account
+                </button>
+              </div>
+            )}
+
             {/* ACCOUNT MODE FOR GIFT CODE */}
 
             {activeTeacherMode === 'code' && (
@@ -3038,8 +3588,10 @@ function AccessPage({ onHome }) {
 
             {/* FULL NAME FOR NEW ACCOUNTS */}
 
-            {activeTeacherMode === 'code' &&
-              teacherCodeAccountMode === 'register' && (
+            {((activeTeacherMode === 'code' &&
+              teacherCodeAccountMode === 'register') ||
+              (activeTeacherMode === 'request' &&
+                teacherRequestAccountMode === 'register')) && (
                 <label>
                   Full name
 
@@ -3061,7 +3613,8 @@ function AccessPage({ onHome }) {
             {/* EMAIL FOR LOGIN AND GIFT CODE ACCOUNT */}
 
             {activeTeacherMode === 'code' ||
-            activeTeacherMode === 'login' ? (
+            activeTeacherMode === 'login' ||
+            activeTeacherMode === 'request' ? (
               <label>
                 Email address
 
@@ -3107,9 +3660,11 @@ function AccessPage({ onHome }) {
                     ? teacherCodeAccountMode === 'register'
                       ? 'new-password'
                       : 'current-password'
-                    : activeTeacherMode === 'login'
-                      ? 'current-password'
-                      : 'new-password'
+                    : activeTeacherMode === 'request'
+                      ? teacherRequestAccountMode === 'register'
+                        ? 'new-password'
+                        : 'current-password'
+                      : 'current-password'
                 }
                 value={teacherPassword}
                 onChange={(event) =>
@@ -3119,7 +3674,9 @@ function AccessPage({ onHome }) {
                   activeTeacherMode === 'login'
                     ? 'Enter password'
                     : activeTeacherMode === 'request'
-                      ? 'Create a password'
+                      ? teacherRequestAccountMode === 'register'
+                        ? 'Create a password'
+                        : 'Enter your account password'
                       : teacherCodeAccountMode === 'register'
                         ? 'Create a password'
                         : 'Enter your account password'
@@ -3127,6 +3684,42 @@ function AccessPage({ onHome }) {
                 disabled={teacherBusy}
               />
             </label>
+
+            {/* REQUEST ACCESS DETAILS */}
+
+            {activeTeacherMode === 'request' && (
+              <>
+                <label>
+                  Institution / College (optional)
+
+                  <input
+                    type="text"
+                    value={teacherInstitution}
+                    onChange={(event) =>
+                      setTeacherInstitution(event.target.value)
+                    }
+                    placeholder="Enter your institution name"
+                    maxLength={150}
+                    disabled={teacherBusy}
+                  />
+                </label>
+
+                <label>
+                  Reason for requesting access (optional)
+
+                  <textarea
+                    value={teacherRequestMessage}
+                    onChange={(event) =>
+                      setTeacherRequestMessage(event.target.value)
+                    }
+                    placeholder="Briefly explain why you need teacher access"
+                    rows={3}
+                    maxLength={1000}
+                    disabled={teacherBusy}
+                  />
+                </label>
+              </>
+            )}
 
             {/* GIFT CODE */}
 
@@ -3166,7 +3759,9 @@ function AccessPage({ onHome }) {
                 : activeTeacherMode === 'login'
                   ? 'Teacher Login'
                   : activeTeacherMode === 'request'
-                    ? 'Send Access Request'
+                    ? teacherRequestAccountMode === 'register'
+                      ? 'Create Account & Request Access'
+                      : 'Sign In & Request Access'
                     : teacherCodeAccountMode === 'register'
                       ? 'Create Account & Redeem'
                       : 'Sign In & Redeem'}
