@@ -2515,14 +2515,8 @@ function AccessPage({ onHome }) {
   const [teacherDashboard, setTeacherDashboard] = useState(null);
 
   // SYSTEM DIRECTOR STATES
-const [directorMode, setDirectorMode] = useState('setup');
-const [directorEmail, setDirectorEmail] = useState('');
-const [directorPassword, setDirectorPassword] = useState('');
-const [directorSetupCode, setDirectorSetupCode] = useState('');
-  const [directorMode, setDirectorMode] = useState('login');
   const [directorEmail, setDirectorEmail] = useState('');
   const [directorPassword, setDirectorPassword] = useState('');
-  const [directorSetupCode, setDirectorSetupCode] = useState('');
 
   // COMMON STATES
 
@@ -2564,52 +2558,7 @@ const [directorSetupCode, setDirectorSetupCode] = useState('');
         throw new Error('Authentication failed. Please try again.');
       }
 
-      // STEP 2: FIRST-TIME SYSTEM DIRECTOR SETUP
-
-      if (directorMode === 'setup') {
-        if (!directorSetupCode.trim()) {
-          throw new Error('Please enter your private setup code.');
-        }
-
-        const {
-          data: setupData,
-          error: setupError,
-        } = await supabase.functions.invoke('director-setup', {
-          body: {
-            setup_code: directorSetupCode.trim(),
-          },
-        });
-
-        if (setupError) {
-          throw new Error(
-            `System Director setup failed: ${setupError.message}`
-          );
-        }
-
-        if (!setupData?.success) {
-          throw new Error(
-            setupData?.error ||
-              'System Director registration could not be completed.'
-          );
-        }
-
-        // SIGN OUT AFTER SUCCESSFUL ONE-TIME REGISTRATION
-
-        await supabase.auth.signOut();
-
-        setDirectorMode('login');
-        setDirectorSetupCode('');
-        setDirectorPassword('');
-
-        setNotice(
-          setupData.message ||
-            'System Director registered successfully. You can now log in.'
-        );
-
-        return;
-      }
-
-      // STEP 3: VERIFY SYSTEM DIRECTOR DATABASE ROLE
+      // STEP 2: VERIFY SYSTEM DIRECTOR DATABASE ROLE
 
       const {
         data: profile,
@@ -2718,7 +2667,6 @@ const [directorSetupCode, setDirectorSetupCode] = useState('');
 
       setDashboardData(null);
       setDirectorPassword('');
-      setDirectorMode('login');
       setNotice('You have been logged out successfully.');
     } catch (error) {
       setNotice(
@@ -2748,17 +2696,6 @@ const [directorSetupCode, setDirectorSetupCode] = useState('');
     }
 
     setDashboardData(data);
-  };
-
-  // ------------------------------------------------
-  // CHANGE DIRECTOR MODE
-  // ------------------------------------------------
-
-  const changeDirectorMode = (mode) => {
-    if (busy) return;
-
-    setDirectorMode(mode);
-    setNotice('');
   };
 
   // ------------------------------------------------
@@ -3310,41 +3247,21 @@ const [directorSetupCode, setDirectorSetupCode] = useState('');
             Administration and platform access management.
           </p>
 
-          {/* DIRECTOR TABS */}
+          {/* SYSTEM DIRECTOR LOGIN — ONE PERMANENT OPTION */}
 
           <div
             className="teacher-tabs"
             role="tablist"
-            aria-label="System Director options"
+            aria-label="System Director login"
           >
             <button
               type="button"
               role="tab"
-              aria-selected={directorMode === 'setup'}
-              className={
-                directorMode === 'setup'
-                  ? 'teacher-tab-active'
-                  : ''
-              }
+              aria-selected={true}
+              className="teacher-tab-active"
               disabled={busy}
-              onClick={() => changeDirectorMode('setup')}
             >
-              First-time setup
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={directorMode === 'login'}
-              className={
-                directorMode === 'login'
-                  ? 'teacher-tab-active'
-                  : ''
-              }
-              disabled={busy}
-              onClick={() => changeDirectorMode('login')}
-            >
-              Login
+              System Director Login
             </button>
           </div>
 
@@ -3383,19 +3300,12 @@ const [directorSetupCode, setDirectorSetupCode] = useState('');
               />
             </label>
 
-            {/* SETUP CODE ONLY DURING FIRST-TIME SETUP */}
-
-           
             <button
               className="button-primary access-submit"
               type="submit"
               disabled={busy}
             >
-              {busy
-                ? 'Please wait...'
-                : directorMode === 'setup'
-                  ? 'Register System Director'
-                  : 'System Director Login'}
+              {busy ? 'Please wait...' : 'System Director Login'}
 
               {!busy && <ArrowRight size={16} />}
             </button>
@@ -3404,9 +3314,7 @@ const [directorSetupCode, setDirectorSetupCode] = useState('');
           <div className="access-card-foot">
             <LockKeyhole size={14} />
 
-            {directorMode === 'setup'
-              ? 'One-time protected registration'
-              : 'Authorised System Director only'}
+            Authorised System Director only
           </div>
         </AccessCard>
 
@@ -3866,4 +3774,3 @@ export default function App() {
     </div>
   );
 }
-
