@@ -2515,7 +2515,10 @@ function AccessPage({ onHome }) {
   const [teacherDashboard, setTeacherDashboard] = useState(null);
 
   // SYSTEM DIRECTOR STATES
-
+const [directorMode, setDirectorMode] = useState('setup');
+const [directorEmail, setDirectorEmail] = useState('');
+const [directorPassword, setDirectorPassword] = useState('');
+const [directorSetupCode, setDirectorSetupCode] = useState('');
   const [directorMode, setDirectorMode] = useState('login');
   const [directorEmail, setDirectorEmail] = useState('');
   const [directorPassword, setDirectorPassword] = useState('');
