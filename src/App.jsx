@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react';
 import {
   ArrowDown,
@@ -21,6 +22,10 @@ import {
 import MachineScene from './scene/MachineScene.jsx';
 import WaterRipple from './components/WaterRipple.jsx';
 import { supabase } from './lib/supabase.js';
+
+// Supabase email verification must return to the deployed GitHub Pages site.
+const AUTH_EMAIL_REDIRECT_URL =
+  'https://ravirajmahajan23-maker.github.io/3D-Electroworld./';
 
 // --------------------------------------------------
 // SHOWCASE MODELS
@@ -2710,6 +2715,48 @@ function AccessPage({ onHome }) {
   };
 
   // ------------------------------------------------
+  // RESEND TEACHER EMAIL VERIFICATION
+  // ------------------------------------------------
+
+  const handleResendVerificationEmail = async () => {
+    if (teacherBusy) return;
+
+    const email = teacherEmail.trim().toLowerCase();
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setNotice('Enter a valid email address first.');
+      return;
+    }
+
+    setTeacherBusy(true);
+    setNotice('');
+
+    try {
+      const { error: resendError } = await supabase.auth.resend({
+        type: 'signup',
+        email,
+        options: {
+          emailRedirectTo: AUTH_EMAIL_REDIRECT_URL,
+        },
+      });
+
+      if (resendError) {
+        throw new Error(resendError.message);
+      }
+
+      setNotice(
+        'A new verification email has been requested. Open the newest email and use its verification link. Check your Spam or Junk folder if it is not in your inbox.'
+      );
+    } catch (error) {
+      setNotice(
+        error?.message || 'Unable to resend the verification email. Please try again.'
+      );
+    } finally {
+      setTeacherBusy(false);
+    }
+  };
+
+  // ------------------------------------------------
   // TEACHER LOGIN AND GIFT CODE REDEMPTION
   // ------------------------------------------------
 
@@ -2750,6 +2797,7 @@ function AccessPage({ onHome }) {
             email,
             password: teacherPassword,
             options: {
+              emailRedirectTo: AUTH_EMAIL_REDIRECT_URL,
               data: { full_name: fullName },
             },
           });
@@ -3013,6 +3061,7 @@ function AccessPage({ onHome }) {
           email,
           password: teacherPassword,
           options: {
+            emailRedirectTo: AUTH_EMAIL_REDIRECT_URL,
             data: {
               full_name: teacherFullName.trim(),
             },
@@ -3578,6 +3627,20 @@ function AccessPage({ onHome }) {
                 disabled={teacherBusy}
               />
             </label>
+
+            {(activeTeacherMode === 'request' &&
+              teacherRequestAccountMode === 'existing') ||
+            (activeTeacherMode === 'code' &&
+              teacherCodeAccountMode === 'login') ? (
+              <button
+                type="button"
+                className="button-quiet"
+                onClick={handleResendVerificationEmail}
+                disabled={teacherBusy}
+              >
+                {teacherBusy ? 'Please wait...' : 'Resend verification email'}
+              </button>
+            ) : null}
 
             {/* REQUEST ACCESS DETAILS */}
 
