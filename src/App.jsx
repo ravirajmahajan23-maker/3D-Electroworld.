@@ -20,6 +20,7 @@ import {
 
 import MachineScene from './scene/MachineScene.jsx';
 import WaterRipple from './components/WaterRipple.jsx';
+import InductionMotorSimulator from './components/InductionMotorSimulator.jsx';
 import { supabase } from './lib/supabase.js';
 
 // Supabase email verification must return to the deployed GitHub Pages site.
@@ -2236,14 +2237,17 @@ function TeacherDashboard({ teacher, onLogout }) {
               Learning workspace
             </h2>
             <p style={mutedStyle}>
-              Your teacher dashboard is active. The learning library,
-              interactive 3D machines, detailed modules, simulations,
-              study materials and assessments will be populated in their
-              respective development stages.
+              Your teacher dashboard is active. Open 3D Machines to explore the
+              interactive induction motor simulator. Other learning
+              resources remain organised in their respective sections.
             </p>
           </div>
         </>
       );
+    }
+
+    if (activeSection === '3D Machines') {
+      return <InductionMotorSimulator />;
     }
 
     if (activeSection === 'My Profile') {
