@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import {
   ArrowDown,
@@ -2532,6 +2531,149 @@ function AccessPage({ onHome }) {
 
   const [dashboardData, setDashboardData] = useState(null);
 
+  // Restore an existing Supabase session when the access portal opens.
+  const [restoringSession, setRestoringSession] = useState(true);
+  const [restoreError, setRestoreError] = useState('');
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const restoreSavedSession = async () => {
+      setRestoringSession(true);
+      setRestoreError('');
+
+      try {
+        const {
+          data: sessionData,
+          error: sessionError,
+        } = await supabase.auth.getSession();
+
+        if (sessionError) {
+          throw new Error(sessionError.message);
+        }
+
+        const user = sessionData?.session?.user;
+
+        // No saved session: show the normal login page.
+        if (!user) return;
+
+        // Always verify the role and approval status from the database.
+        const {
+          data: profile,
+          error: profileError,
+        } = await supabase
+          .from('profiles')
+          .select('role, status, full_name')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        if (profileError) {
+          throw new Error(
+            `Unable to restore your account profile: ${profileError.message}`
+          );
+        }
+
+        if (!profile) {
+          await supabase.auth.signOut();
+          if (!cancelled) {
+            setNotice('Your account profile was not found. Please sign in again or contact the administrator.');
+          }
+          return;
+        }
+
+        // Restore the System Director dashboard.
+        if (profile.role === 'system_director') {
+          if (profile.status !== 'approved') {
+            await supabase.auth.signOut();
+            if (!cancelled) {
+              setNotice('Access denied. This System Director account is not approved.');
+            }
+            return;
+          }
+
+          const {
+            data: dashboard,
+            error: dashboardError,
+          } = await supabase.functions.invoke('director-dashboard', {
+            body: {},
+          });
+
+          if (dashboardError) {
+            throw new Error(
+              `Unable to restore the System Director dashboard: ${await getFunctionErrorMessage(dashboardError)}`
+            );
+          }
+
+          if (!dashboard?.success) {
+            throw new Error(
+              dashboard?.error || 'Unable to restore the System Director dashboard.'
+            );
+          }
+
+          if (!cancelled) setDashboardData(dashboard);
+          return;
+        }
+
+        // Restore an approved Teacher dashboard.
+        if (profile.role === 'teacher') {
+          if (profile.status !== 'approved') {
+            await supabase.auth.signOut();
+
+            const statusMessages = {
+              pending: 'Your teacher account is awaiting approval or gift-code redemption.',
+              rejected: 'Your teacher access request was rejected.',
+              disabled: 'Your teacher account has been disabled.',
+            };
+
+            if (!cancelled) {
+              setNotice(
+                statusMessages[profile.status] ||
+                  'Your teacher account is not authorised.'
+              );
+            }
+            return;
+          }
+
+          if (!cancelled) {
+            setTeacherDashboard({
+              name:
+                profile.full_name ||
+                user.user_metadata?.full_name ||
+                'Teacher',
+              email: user.email || '',
+              id: user.id,
+              status: profile.status,
+            });
+          }
+          return;
+        }
+
+        // Accounts with any other role must not retain portal access.
+        await supabase.auth.signOut();
+        if (!cancelled) {
+          setNotice('Access denied. This account does not have a recognised portal role.');
+        }
+      } catch (error) {
+        // Keep the saved session so a temporary network/function issue
+        // does not unexpectedly sign the user out.
+        if (!cancelled) {
+          setRestoreError(
+            error?.message || 'Unable to restore your saved login. Please try again.'
+          );
+        }
+      } finally {
+        if (!cancelled) setRestoringSession(false);
+      }
+    };
+
+    restoreSavedSession();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [restoreAttempt]);
+
   // ------------------------------------------------
   // SYSTEM DIRECTOR AUTHENTICATION
   // ------------------------------------------------
@@ -3222,6 +3364,128 @@ function AccessPage({ onHome }) {
   };
 
   // ------------------------------------------------
+  // RESTORE / LOADING SCREENS
+  // ------------------------------------------------
+
+  if (restoringSession) {
+    return (
+      <main
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          background: '#080b12',
+          color: '#edf3fa',
+          padding: '24px',
+          textAlign: 'center',
+        }}
+      >
+        <style>{'@keyframes spin { to { transform: rotate(360deg); } }'}</style>
+        <div>
+          <div
+            style={{
+              width: '34px',
+              height: '34px',
+              border: '3px solid rgba(255,255,255,0.18)',
+              borderTopColor: '#40bfea',
+              borderRadius: '50%',
+              margin: '0 auto 16px',
+              animation: 'spin 0.8s linear infinite',
+            }}
+          />
+          <h2 style={{ margin: '0 0 8px', fontSize: '19px' }}>
+            Restoring your saved login
+          </h2>
+          <p style={{ color: '#9ba9ba', fontSize: '13px', margin: 0 }}>
+            Checking your secure account session...
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (restoreError) {
+    return (
+      <main
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          background: '#080b12',
+          color: '#edf3fa',
+          padding: '24px',
+        }}
+      >
+        <section
+          style={{
+            width: 'min(100%, 460px)',
+            padding: '26px',
+            border: '1px solid rgba(255,255,255,0.12)',
+            borderRadius: '12px',
+            background: '#121925',
+            textAlign: 'center',
+          }}
+        >
+          <h2 style={{ marginTop: 0, fontSize: '19px' }}>
+            Unable to restore your saved login
+          </h2>
+          <p style={{ color: '#ff9aa5', fontSize: '13px', lineHeight: 1.6 }}>
+            {restoreError}
+          </p>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              flexWrap: 'wrap',
+              gap: '10px',
+              marginTop: '18px',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setRestoreAttempt((value) => value + 1)}
+              style={{
+                border: 0,
+                borderRadius: '7px',
+                padding: '11px 16px',
+                background: '#1680a8',
+                color: '#fff',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const { error: signOutError } = await supabase.auth.signOut();
+                if (signOutError) {
+                  setRestoreError(signOutError.message);
+                  return;
+                }
+                setRestoreError('');
+                setNotice('You have been logged out. Please sign in again.');
+              }}
+              style={{
+                border: '1px solid #526071',
+                borderRadius: '7px',
+                padding: '11px 16px',
+                background: '#202a38',
+                color: '#fff',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Log out
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  // ------------------------------------------------
   // SHOW DIRECTOR DASHBOARD
   // ------------------------------------------------
 
@@ -3769,7 +4033,10 @@ function AccessPage({ onHome }) {
 // --------------------------------------------------
 
 export default function App() {
-  const [page, setPage] = useState('home');
+  // Open the access portal first. AccessPage restores a saved Supabase
+  // session and routes approved users straight to their own dashboard.
+  // If no session exists, the user sees the login page.
+  const [page, setPage] = useState('access');
 
   const goHome = () => {
     setPage('home');
