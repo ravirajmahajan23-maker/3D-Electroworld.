@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
   AlertTriangle,
@@ -180,7 +180,54 @@ function simulateMotor(parameters, duration) {
   return points;
 }
 
-function makeMotorScene(canvas, onCanvasStatus) {
+const EXPLODED_COMPONENTS = [
+  {
+    number: 1, key: 'frame', name: 'Frame with cooling fins', group: 'STATOR',
+    description: 'The cast-iron or aluminium frame supports the stator assembly. External cooling fins increase the heat-transfer surface area and help remove motor losses.',
+  },
+  {
+    number: 2, key: 'terminal', name: 'Terminal box', group: 'STATOR',
+    description: 'The terminal box encloses the motor supply terminals and provides a protected location for the three-phase U, V and W connections.',
+  },
+  {
+    number: 3, key: 'stator', name: 'Stator core (laminated)', group: 'STATOR',
+    description: 'The stator core is built from thin insulated steel laminations. The laminations provide a low-reluctance magnetic path while reducing eddy-current losses.',
+  },
+  {
+    number: 4, key: 'windings', name: 'Stator windings U · V · W', group: 'STATOR',
+    description: 'Three-phase stator windings are placed in the stator slots. Their phase-displaced currents establish the rotating magnetic field.',
+  },
+  {
+    number: 5, key: 'rotor', name: 'Squirrel-cage rotor', group: 'ROTOR',
+    description: 'Aluminium or copper rotor bars are short-circuited by end rings. The rotating stator field induces current in the cage conductors, producing electromagnetic torque.',
+  },
+  {
+    number: 6, key: 'shaft', name: 'Shaft and key', group: 'ROTOR',
+    description: 'The steel shaft carries the rotor and transmits mechanical torque to the driven load. The key couples the shaft to a hub or coupling.',
+  },
+  {
+    number: 7, key: 'bearings', name: 'Ball bearing ×2', group: 'ROTOR',
+    description: 'The drive-end and non-drive-end bearings support the rotating shaft, maintain alignment and reduce friction during rotation.',
+  },
+  {
+    number: 8, key: 'driveShield', name: 'End shield (drive end)', group: 'END SHIELDS & COOLING',
+    description: 'The drive-end end shield closes the motor frame and supports the bearing at the load-coupling end of the shaft.',
+  },
+  {
+    number: 9, key: 'nonDriveShield', name: 'End shield (non-drive end)', group: 'END SHIELDS & COOLING',
+    description: 'The non-drive-end end shield supports the opposite bearing and closes the rear side of the motor frame.',
+  },
+  {
+    number: 10, key: 'fan', name: 'Cooling fan', group: 'END SHIELDS & COOLING',
+    description: 'The shaft-mounted fan rotates with the motor and forces cooling air over the external frame fins.',
+  },
+  {
+    number: 11, key: 'fanCowl', name: 'Fan cowl', group: 'END SHIELDS & COOLING',
+    description: 'The fan cowl guards the cooling fan and helps guide cooling air along the outside of the motor.',
+  },
+];
+
+function makeMotorScene(canvas, onCanvasStatus, onPartPick) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor('#0B1713', 1);
@@ -190,7 +237,7 @@ function makeMotorScene(canvas, onCanvasStatus) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0B1713');
-  scene.fog = new THREE.Fog('#0B1713', 8, 17);
+  scene.fog = new THREE.Fog('#0B1713', 9, 19);
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
   let theta = 0.62;
   let phi = 1.12;
@@ -198,7 +245,7 @@ function makeMotorScene(canvas, onCanvasStatus) {
   const target = new THREE.Vector3(0, 0, 0);
   const updateCamera = () => {
     phi = clamp(phi, 0.18, Math.PI - 0.18);
-    radius = clamp(radius, 3.1, 9.2);
+    radius = clamp(radius, 1.45, 9.2);
     camera.position.set(
       target.x + radius * Math.sin(phi) * Math.cos(theta),
       target.y + radius * Math.cos(phi),
@@ -206,7 +253,22 @@ function makeMotorScene(canvas, onCanvasStatus) {
     );
     camera.lookAt(target);
   };
-  updateCamera();
+  const setCamera = (preset) => {
+    theta = preset.theta;
+    phi = preset.phi;
+    radius = preset.radius;
+    target.set(...preset.target);
+    updateCamera();
+  };
+  const cameraPresets = {
+    Assembled: { theta: 0.62, phi: 1.12, radius: 5.2, target: [0, 0, 0] },
+    // Looking into the drive end at a shallow diagonal reveals the stator,
+    // windings, rotor, shaft and air gap through the removed casing sector.
+    Cutaway: { theta: 0.46, phi: 1.18, radius: 4.75, target: [0, 0.02, 0] },
+    // The exploded layout is arranged across the screen, not along the motor axis.
+    Exploded: { theta: Math.PI / 2, phi: 1.28, radius: 7.0, target: [0, 0.20, 0] },
+  };
+  setCamera(cameraPresets.Assembled);
 
   scene.add(new THREE.HemisphereLight(0xc8eee1, 0x17231d, 1.7));
   const keyLight = new THREE.DirectionalLight(0xffffff, 3.2);
@@ -217,25 +279,34 @@ function makeMotorScene(canvas, onCanvasStatus) {
   const rimLight = new THREE.PointLight(0x58cbb4, 2.4, 10);
   rimLight.position.set(-3, 1.5, -2.2);
   scene.add(rimLight);
-  const floor = new THREE.GridHelper(12, 24, 0x304139, 0x1d2c25);
-  floor.position.y = -1.17;
+  const floor = new THREE.GridHelper(14, 28, 0x304139, 0x1d2c25);
+  floor.position.y = -1.18;
   scene.add(floor);
 
   const root = new THREE.Group();
   scene.add(root);
   const frameGroup = new THREE.Group();
+  const cutawayFrameGroup = new THREE.Group();
   const statorGroup = new THREE.Group();
   const windingGroup = new THREE.Group();
   const rotorGroup = new THREE.Group();
   const shaftGroup = new THREE.Group();
-  const endDriveGroup = new THREE.Group();
-  const endFanGroup = new THREE.Group();
+  const driveShieldGroup = new THREE.Group();
+  const driveBearingGroup = new THREE.Group();
+  const nonDriveShieldGroup = new THREE.Group();
+  const nonDriveBearingGroup = new THREE.Group();
   const fanGroup = new THREE.Group();
+  const fanCoverGroup = new THREE.Group();
   const terminalGroup = new THREE.Group();
   const feetGroup = new THREE.Group();
   const fieldGroup = new THREE.Group();
   const loadGroup = new THREE.Group();
-  [frameGroup, statorGroup, windingGroup, rotorGroup, shaftGroup, endDriveGroup, endFanGroup, fanGroup, terminalGroup, feetGroup, fieldGroup, loadGroup].forEach((group) => root.add(group));
+  [
+    frameGroup, cutawayFrameGroup, statorGroup, windingGroup, rotorGroup,
+    shaftGroup, driveShieldGroup, driveBearingGroup, nonDriveShieldGroup,
+    nonDriveBearingGroup, fanGroup, fanCoverGroup, terminalGroup,
+    feetGroup, fieldGroup, loadGroup,
+  ].forEach((group) => root.add(group));
 
   const blue = new THREE.MeshStandardMaterial({ color: '#163b73', metalness: 0.68, roughness: 0.31 });
   const blueDark = new THREE.MeshStandardMaterial({ color: '#10264b', metalness: 0.7, roughness: 0.34 });
@@ -248,71 +319,111 @@ function makeMotorScene(canvas, onCanvasStatus) {
   const fieldMaterial = new THREE.MeshBasicMaterial({ color: '#70cdb9', transparent: true, opacity: 0.7 });
   const redMaterial = new THREE.MeshStandardMaterial({ color: '#e44952', emissive: '#7b101b' });
   const cyanMaterial = new THREE.MeshStandardMaterial({ color: '#3d8de0', emissive: '#0d2f64' });
-  const frameBlue = blue.clone();
-  const finBlue = blueDark.clone();
+  const cutawayBlue = new THREE.MeshStandardMaterial({ color: '#1b477f', metalness: 0.74, roughness: 0.3, side: THREE.DoubleSide });
+  const cutawayFinBlue = new THREE.MeshStandardMaterial({ color: '#244b78', metalness: 0.72, roughness: 0.3, side: THREE.DoubleSide });
 
-  const addMesh = (group, geometry, material, position, rotation = null, part = '') => {
+  const addMesh = (group, geometry, material, position, rotation = null, componentKey = '') => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(...position);
     if (rotation) mesh.rotation.set(...rotation);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.userData.part = part;
+    mesh.userData.componentKey = componentKey;
     group.add(mesh);
     return mesh;
   };
-  const cylinderX = (group, radiusValue, length, material, x, y = 0, z = 0, part = '') =>
-    addMesh(group, new THREE.CylinderGeometry(radiusValue, radiusValue, length, 48, 1), material, [x, y, z], [0, 0, Math.PI / 2], part);
-  const parts = {};
-  const register = (key, mesh) => { if (!parts[key]) parts[key] = []; parts[key].push(mesh); return mesh; };
+  const cylinderX = (group, radiusValue, length, material, x, y = 0, z = 0, componentKey = '') =>
+    addMesh(group, new THREE.CylinderGeometry(radiusValue, radiusValue, length, 56, 1), material, [x, y, z], [0, 0, Math.PI / 2], componentKey);
+  const partialCylinderX = (group, radiusValue, length, material, x, thetaStart, thetaLength, componentKey = '') =>
+    addMesh(group, new THREE.CylinderGeometry(radiusValue, radiusValue, length, 72, 1, true, thetaStart, thetaLength), material, [x, 0, 0], [0, 0, Math.PI / 2], componentKey);
 
-  // Main frame and cooling fins.
-  register('Frame', cylinderX(frameGroup, 0.72, 1.82, frameBlue, 0, 0, 0, 'Frame'));
+  // 1. Main motor frame and full circular cooling fins (assembled view).
+  cylinderX(frameGroup, 0.72, 1.82, blue, 0, 0, 0, 'frame');
   for (let i = 0; i < 15; i += 1) {
     const x = -0.77 + i * 0.11;
-    register('Cooling fins', cylinderX(frameGroup, 0.775, 0.035, finBlue, x, 0, 0, 'Cooling fins'));
+    cylinderX(frameGroup, 0.775, 0.035, blueDark, x, 0, 0, 'frame');
   }
-  // Stator laminations and windings.
-  register('Stator core', cylinderX(statorGroup, 0.575, 1.46, darkSteel, 0, 0, 0, 'Stator core'));
-  cylinderX(statorGroup, 0.49, 1.48, rubber, 0, 0, 0, 'Stator bore');
+  // 1. Cutaway shell: a 240-degree casing segment leaves a broad opening
+  // toward the camera, rather than making the complete frame transparent.
+  const cutStart = 1.81;
+  const cutArc = Math.PI * 2 - 2.12;
+  partialCylinderX(cutawayFrameGroup, 0.72, 1.82, cutawayBlue, 0, cutStart, cutArc, 'frame');
+  for (let i = 0; i < 15; i += 1) {
+    const x = -0.77 + i * 0.11;
+    partialCylinderX(cutawayFrameGroup, 0.785, 0.035, cutawayFinBlue, x, cutStart, cutArc, 'frame');
+  }
+
+  // 3. Laminated stator and inner bore.
+  cylinderX(statorGroup, 0.575, 1.46, darkSteel, 0, 0, 0, 'stator');
+  cylinderX(statorGroup, 0.49, 1.48, rubber, 0, 0, 0, 'stator');
+
+  // 4. Three-phase stator windings around the two ends of the stator core.
   const coilMaterials = [copperA, copperB, copperC];
-  for (let i = 0; i < 3; i += 1) {
-    for (let j = 0; j < 2; j += 1) {
-      const torus = new THREE.Mesh(new THREE.TorusGeometry(0.515, 0.055, 12, 48), coilMaterials[i]);
-      torus.rotation.y = Math.PI / 2;
-      torus.position.x = -0.42 + j * 0.84;
-      torus.castShadow = true;
-      torus.userData.part = 'Stator windings U · V · W';
-      windingGroup.add(torus);
-      register('Stator windings U · V · W', torus);
+  for (let phase = 0; phase < 3; phase += 1) {
+    for (let side = 0; side < 2; side += 1) {
+      const coil = addMesh(
+        windingGroup,
+        new THREE.TorusGeometry(0.515, 0.055, 14, 56),
+        coilMaterials[phase],
+        [-0.42 + side * 0.84, 0, 0],
+        [0, Math.PI / 2, 0],
+        'windings',
+      );
+      coil.castShadow = true;
     }
   }
-  // Rotor cage, end rings and shaft.
-  register('Rotor', cylinderX(rotorGroup, 0.315, 1.22, steel, 0, 0, 0, 'Rotor'));
-  for (let i = 0; i < 24; i += 1) {
-    const angle = (i / 24) * Math.PI * 2;
-    const bar = cylinderX(rotorGroup, 0.012, 1.15, copperA, 0, Math.cos(angle) * 0.294, Math.sin(angle) * 0.294, 'Rotor bars');
-    register('Rotor bars', bar);
-  }
-  register('Rotor end rings', cylinderX(rotorGroup, 0.34, 0.055, copperA, 0.61, 0, 0, 'Rotor end rings'));
-  register('Rotor end rings', cylinderX(rotorGroup, 0.34, 0.055, copperA, -0.61, 0, 0, 'Rotor end rings'));
-  register('Rotor shaft', cylinderX(shaftGroup, 0.095, 2.75, steel, 0.08, 0, 0, 'Rotor shaft'));
-  // End shields and bearing housings.
-  register('Drive-end shield', cylinderX(endDriveGroup, 0.755, 0.16, blue, 1.02, 0, 0, 'Drive-end shield'));
-  register('Drive-end bearing', cylinderX(endDriveGroup, 0.19, 0.16, steel, 1.14, 0, 0, 'Drive-end bearing'));
-  register('Non-drive-end shield', cylinderX(endFanGroup, 0.755, 0.16, blue, -1.02, 0, 0, 'Non-drive-end shield'));
-  register('Non-drive-end bearing', cylinderX(endFanGroup, 0.19, 0.16, steel, -1.14, 0, 0, 'Non-drive-end bearing'));
-  // Fan and cowl.
-  register('Cooling fan', cylinderX(fanGroup, 0.43, 0.07, darkSteel, -1.43, 0, 0, 'Cooling fan'));
-  for (let i = 0; i < 8; i += 1) {
-    const a = (i / 8) * Math.PI * 2;
-    const blade = addMesh(fanGroup, new THREE.BoxGeometry(0.055, 0.47, 0.09), steel, [-1.43, Math.cos(a) * 0.22, Math.sin(a) * 0.22], [a, 0, 0], 'Cooling fan');
-    register('Cooling fan', blade);
-  }
-  register('Fan cover', cylinderX(endFanGroup, 0.49, 0.08, blueDark, -1.59, 0, 0, 'Fan cover'));
 
-  // External mechanical load attachments are changed with the Load tab.
-  cylinderX(loadGroup, 0.085, 0.36, steel, 1.63, 0, 0, 'Shaft coupling');
+  // 5. Squirrel-cage rotor: laminated core, cage bars and end rings.
+  cylinderX(rotorGroup, 0.315, 1.22, steel, 0, 0, 0, 'rotor');
+  for (let i = 0; i < 28; i += 1) {
+    const angle = (i / 28) * Math.PI * 2;
+    cylinderX(rotorGroup, 0.012, 1.15, copperA, 0, Math.cos(angle) * 0.294, Math.sin(angle) * 0.294, 'rotor');
+  }
+  cylinderX(rotorGroup, 0.34, 0.055, copperA, 0.61, 0, 0, 'rotor');
+  cylinderX(rotorGroup, 0.34, 0.055, copperA, -0.61, 0, 0, 'rotor');
+
+  // 6. Shaft and key.
+  cylinderX(shaftGroup, 0.095, 2.75, steel, 0.08, 0, 0, 'shaft');
+  addMesh(shaftGroup, new THREE.BoxGeometry(0.19, 0.035, 0.065), copperC, [0.48, 0.09, 0], null, 'shaft');
+
+  // 8–9. End shields and separate bearing groups so each can be isolated.
+  cylinderX(driveShieldGroup, 0.755, 0.16, blue, 1.02, 0, 0, 'driveShield');
+  cylinderX(driveBearingGroup, 0.19, 0.16, steel, 1.14, 0, 0, 'bearings');
+  cylinderX(nonDriveShieldGroup, 0.755, 0.16, blue, -1.02, 0, 0, 'nonDriveShield');
+  cylinderX(nonDriveBearingGroup, 0.19, 0.16, steel, -1.14, 0, 0, 'bearings');
+
+  // 10. Cooling fan and 11. fan cowl are separate exploded components.
+  cylinderX(fanGroup, 0.43, 0.07, darkSteel, -1.43, 0, 0, 'fan');
+  for (let i = 0; i < 8; i += 1) {
+    const angle = (i / 8) * Math.PI * 2;
+    addMesh(fanGroup, new THREE.BoxGeometry(0.055, 0.47, 0.09), steel, [-1.43, Math.cos(angle) * 0.22, Math.sin(angle) * 0.22], [angle, 0, 0], 'fan');
+  }
+  cylinderX(fanCoverGroup, 0.49, 0.08, blueDark, -1.59, 0, 0, 'fanCowl');
+
+  // 2. Terminal box, cover and terminal hardware.
+  addMesh(terminalGroup, new THREE.BoxGeometry(0.62, 0.34, 0.52), blueDark, [-0.05, 0.87, 0], null, 'terminal');
+  addMesh(terminalGroup, new THREE.BoxGeometry(0.66, 0.07, 0.56), blue, [-0.05, 1.075, 0], null, 'terminal');
+  for (let i = 0; i < 4; i += 1) {
+    addMesh(terminalGroup, new THREE.CylinderGeometry(0.025, 0.025, 0.025, 12), steel, [-0.25 + i * 0.13, 1.12, 0.20], [Math.PI / 2, 0, 0], 'terminal');
+  }
+
+  // Mounting feet remain attached to the frame in the assembled model.
+  addMesh(feetGroup, new THREE.BoxGeometry(1.6, 0.16, 0.95), blueDark, [0, -0.78, 0], null, 'frame');
+  addMesh(feetGroup, new THREE.BoxGeometry(0.47, 0.18, 0.98), steel, [-0.55, -0.89, 0], null, 'frame');
+  addMesh(feetGroup, new THREE.BoxGeometry(0.47, 0.18, 0.98), steel, [0.55, -0.89, 0], null, 'frame');
+
+  // Air-gap field lines and pole indicators, used in Cutaway mode.
+  for (let i = 0; i < 3; i += 1) {
+    const field = new THREE.Mesh(new THREE.TorusGeometry(0.405 + i * 0.02, 0.009, 8, 64), fieldMaterial);
+    field.rotation.y = Math.PI / 2;
+    field.position.x = -0.35 + i * 0.35;
+    fieldGroup.add(field);
+  }
+  addMesh(fieldGroup, new THREE.SphereGeometry(0.075, 18, 18), redMaterial, [1.19, 0.40, 0], null, '');
+  addMesh(fieldGroup, new THREE.SphereGeometry(0.075, 18, 18), cyanMaterial, [1.19, -0.40, 0], null, '');
+
+  // External mechanical loads remain attached to the shaft for assembled/cutaway views.
+  cylinderX(loadGroup, 0.085, 0.36, steel, 1.63, 0, 0, '');
   const loadTypeGroups = {};
   ['No load', 'Constant torque', 'Fan / pump', 'Constant power', 'Linear (viscous)'].forEach((name) => {
     const group = new THREE.Group();
@@ -320,64 +431,161 @@ function makeMotorScene(canvas, onCanvasStatus) {
     loadGroup.add(group);
     loadTypeGroups[name] = group;
   });
-  // Constant-torque brake / dynamometer.
-  cylinderX(loadTypeGroups['Constant torque'], 0.34, 0.16, darkSteel, 1.98, 0, 0, 'Brake drum');
-  addMesh(loadTypeGroups['Constant torque'], new THREE.BoxGeometry(0.38, 0.28, 0.22), blueDark, [1.99, 0.48, 0], null, 'Brake caliper');
-  // Fan / pump impeller.
-  cylinderX(loadTypeGroups['Fan / pump'], 0.13, 0.24, steel, 1.98, 0, 0, 'Fan hub');
+  cylinderX(loadTypeGroups['Constant torque'], 0.34, 0.16, darkSteel, 1.98, 0, 0, '');
+  addMesh(loadTypeGroups['Constant torque'], new THREE.BoxGeometry(0.38, 0.28, 0.22), blueDark, [1.99, 0.48, 0], null, '');
+  cylinderX(loadTypeGroups['Fan / pump'], 0.13, 0.24, steel, 1.98, 0, 0, '');
   for (let i = 0; i < 7; i += 1) {
     const angle = (i / 7) * Math.PI * 2;
-    addMesh(loadTypeGroups['Fan / pump'], new THREE.BoxGeometry(0.08, 0.58, 0.13), copperC, [2.02, Math.cos(angle) * 0.29, Math.sin(angle) * 0.29], [angle, 0, 0.18], 'Load fan blades');
+    addMesh(loadTypeGroups['Fan / pump'], new THREE.BoxGeometry(0.08, 0.58, 0.13), copperC, [2.02, Math.cos(angle) * 0.29, Math.sin(angle) * 0.29], [angle, 0, 0.18], '');
   }
-  // Constant-power winding drum.
-  cylinderX(loadTypeGroups['Constant power'], 0.34, 0.48, steel, 2.04, 0, 0, 'Winding drum');
-  cylinderX(loadTypeGroups['Constant power'], 0.48, 0.07, blue, 1.80, 0, 0, 'Winding flange');
-  cylinderX(loadTypeGroups['Constant power'], 0.48, 0.07, blue, 2.28, 0, 0, 'Winding flange');
-  // Viscous / eddy-current drag disc.
-  cylinderX(loadTypeGroups['Linear (viscous)'], 0.40, 0.18, copperA, 2.02, 0, 0, 'Viscous drag disc');
+  cylinderX(loadTypeGroups['Constant power'], 0.34, 0.48, steel, 2.04, 0, 0, '');
+  cylinderX(loadTypeGroups['Constant power'], 0.48, 0.07, blue, 1.80, 0, 0, '');
+  cylinderX(loadTypeGroups['Constant power'], 0.48, 0.07, blue, 2.28, 0, 0, '');
+  cylinderX(loadTypeGroups['Linear (viscous)'], 0.40, 0.18, copperA, 2.02, 0, 0, '');
   for (let i = 0; i < 10; i += 1) {
     const angle = (i / 10) * Math.PI * 2;
-    addMesh(loadTypeGroups['Linear (viscous)'], new THREE.BoxGeometry(0.12, 0.17, 0.055), steel, [2.03, Math.cos(angle) * 0.37, Math.sin(angle) * 0.37], [angle, 0, 0], 'Drag disc fins');
+    addMesh(loadTypeGroups['Linear (viscous)'], new THREE.BoxGeometry(0.12, 0.17, 0.055), steel, [2.03, Math.cos(angle) * 0.37, Math.sin(angle) * 0.37], [angle, 0, 0], '');
   }
-  // Terminal box.
-  register('Terminal box', addMesh(terminalGroup, new THREE.BoxGeometry(0.62, 0.34, 0.52), blueDark, [-0.05, 0.87, 0], null, 'Terminal box'));
-  register('Terminal lid', addMesh(terminalGroup, new THREE.BoxGeometry(0.66, 0.07, 0.56), blue, [-0.05, 1.075, 0], null, 'Terminal lid'));
-  for (let i = 0; i < 4; i += 1) {
-    addMesh(terminalGroup, new THREE.CylinderGeometry(0.025, 0.025, 0.025, 12), steel, [-0.25 + i * 0.13, 1.12, 0.20], [Math.PI / 2, 0, 0], 'Terminal screws');
-  }
-  register('Mounting feet', addMesh(feetGroup, new THREE.BoxGeometry(1.6, 0.16, 0.95), blueDark, [0, -0.78, 0], null, 'Mounting feet'));
-  register('Mounting feet', addMesh(feetGroup, new THREE.BoxGeometry(0.47, 0.18, 0.98), steel, [-0.55, -0.89, 0], null, 'Mounting feet'));
-  register('Mounting feet', addMesh(feetGroup, new THREE.BoxGeometry(0.47, 0.18, 0.98), steel, [0.55, -0.89, 0], null, 'Mounting feet'));
-  // Air-gap field visualization and pole markers.
-  for (let i = 0; i < 3; i += 1) {
-    const field = new THREE.Mesh(new THREE.TorusGeometry(0.405 + i * 0.02, 0.009, 8, 64), fieldMaterial);
-    field.rotation.y = Math.PI / 2;
-    field.position.x = -0.35 + i * 0.35;
-    fieldGroup.add(field);
-  }
-  register('North pole', addMesh(fieldGroup, new THREE.SphereGeometry(0.075, 18, 18), redMaterial, [1.19, 0.40, 0], null, 'North pole'));
-  register('South pole', addMesh(fieldGroup, new THREE.SphereGeometry(0.075, 18, 18), cyanMaterial, [1.19, -0.40, 0], null, 'South pole'));
 
-  const housingMeshes = [...frameGroup.children];
-  const groups = { frameGroup, statorGroup, windingGroup, rotorGroup, shaftGroup, endDriveGroup, endFanGroup, fanGroup, terminalGroup, feetGroup, fieldGroup, loadGroup };
+  const groups = {
+    frameGroup, cutawayFrameGroup, statorGroup, windingGroup, rotorGroup,
+    shaftGroup, driveShieldGroup, driveBearingGroup, nonDriveShieldGroup,
+    nonDriveBearingGroup, fanGroup, fanCoverGroup, terminalGroup,
+    feetGroup, fieldGroup, loadGroup,
+  };
+  const componentGroupMap = {
+    frame: [frameGroup, feetGroup],
+    terminal: [terminalGroup],
+    stator: [statorGroup],
+    windings: [windingGroup],
+    rotor: [rotorGroup],
+    shaft: [shaftGroup],
+    bearings: [driveBearingGroup, nonDriveBearingGroup],
+    driveShield: [driveShieldGroup],
+    nonDriveShield: [nonDriveShieldGroup],
+    fan: [fanGroup],
+    fanCowl: [fanCoverGroup],
+  };
+  const focusCameraPresets = {
+    frame: { theta: 0.62, phi: 1.16, radius: 2.65, target: [0, -0.02, 0] },
+    terminal: { theta: 0.62, phi: 1.18, radius: 2.05, target: [-0.05, 0.98, 0] },
+    stator: { theta: Math.PI / 2, phi: 1.32, radius: 2.65, target: [0, 0, 0] },
+    windings: { theta: Math.PI / 2, phi: 1.30, radius: 2.45, target: [0, 0, 0] },
+    rotor: { theta: Math.PI / 2, phi: 1.31, radius: 2.55, target: [0, 0, 0] },
+    shaft: { theta: 0.9, phi: 1.25, radius: 3.65, target: [0.08, 0, 0] },
+    bearings: { theta: Math.PI / 2, phi: 1.30, radius: 3.25, target: [0, 0, 0] },
+    driveShield: { theta: 0.35, phi: 1.20, radius: 2.1, target: [1.02, 0, 0] },
+    nonDriveShield: { theta: 2.8, phi: 1.20, radius: 2.1, target: [-1.02, 0, 0] },
+    fan: { theta: 2.8, phi: 1.20, radius: 2.05, target: [-1.43, 0, 0] },
+    fanCowl: { theta: 2.8, phi: 1.20, radius: 2.0, target: [-1.59, 0, 0] },
+  };
+
+  let currentMode = 'Assembled';
+  let currentFocus = null;
+  let activeLoadType = 'Fan / pump';
+  const resetGroupTransforms = () => Object.values(groups).forEach((group) => {
+    group.position.set(0, 0, 0);
+    group.rotation.set(0, 0, 0);
+  });
+  const applyMode = (mode) => {
+    currentMode = mode;
+    currentFocus = null;
+    resetGroupTransforms();
+    Object.values(groups).forEach((group) => { group.visible = true; });
+    cutawayFrameGroup.visible = false;
+    fieldGroup.visible = mode === 'Cutaway';
+
+    if (mode === 'Cutaway') {
+      frameGroup.visible = false;
+      cutawayFrameGroup.visible = true;
+      // Remove the drive-end shield to expose the rotor face and air gap.
+      driveShieldGroup.visible = false;
+      loadGroup.visible = true;
+    }
+
+    if (mode === 'Exploded') {
+      // Match the reference's separated, two-row component layout.
+      frameGroup.position.set(1.75, 0.62, 0);
+      feetGroup.position.set(1.75, 0.62, 0);
+      terminalGroup.position.set(1.75, 1.62, 0);
+      statorGroup.position.set(0.02, 0.62, 0);
+      windingGroup.position.set(-1.82, 0.62, 0);
+      rotorGroup.position.set(0.02, -0.88, 0);
+      shaftGroup.position.set(0.02, -0.88, 0);
+      driveShieldGroup.position.set(0.53, -0.88, 0);
+      nonDriveShieldGroup.position.set(-0.53, -0.88, 0);
+      driveBearingGroup.position.set(-0.14, -0.88, 0);
+      nonDriveBearingGroup.position.set(0.14, -0.88, 0);
+      fanGroup.position.set(-0.87, -0.88, 0);
+      fanCoverGroup.position.set(-1.21, -0.88, 0);
+      frameGroup.visible = true;
+      cutawayFrameGroup.visible = false;
+      feetGroup.visible = true;
+      fieldGroup.visible = false;
+      loadGroup.visible = false;
+    }
+    setCamera(cameraPresets[mode] || cameraPresets.Assembled);
+  };
+
+  const setFocusPart = (partKey) => {
+    if (!partKey) {
+      applyMode(currentMode);
+      return;
+    }
+    const focusGroups = componentGroupMap[partKey];
+    if (!focusGroups) return;
+    currentFocus = partKey;
+    resetGroupTransforms();
+    Object.values(groups).forEach((group) => { group.visible = false; });
+    cutawayFrameGroup.visible = false;
+    focusGroups.forEach((group) => { group.visible = true; });
+    const preset = focusCameraPresets[partKey];
+    if (preset) setCamera(preset);
+  };
+
   const pointer = { down: false, x: 0, y: 0, moved: false, enabled: true };
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
   const onPointerDown = (event) => {
-    if (!pointer.enabled) return;
-    pointer.down = true; pointer.x = event.clientX; pointer.y = event.clientY; pointer.moved = false;
+    if (!pointer.enabled || event.button !== 0) return;
+    pointer.down = true;
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    pointer.moved = false;
     canvas.setPointerCapture?.(event.pointerId);
   };
   const onPointerMove = (event) => {
     if (!pointer.down || !pointer.enabled) return;
-    const dx = event.clientX - pointer.x; const dy = event.clientY - pointer.y;
-    if (Math.abs(dx) + Math.abs(dy) > 1) pointer.moved = true;
-    theta -= dx * 0.009; phi += dy * 0.009;
-    pointer.x = event.clientX; pointer.y = event.clientY; updateCamera();
+    const dx = event.clientX - pointer.x;
+    const dy = event.clientY - pointer.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) pointer.moved = true;
+    // Reverse the old horizontal sign: dragging left now rotates the visible
+    // model to the left, matching the requested direct-manipulation direction.
+    theta += dx * 0.009;
+    phi += dy * 0.009;
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    updateCamera();
   };
-  const onPointerUp = () => { pointer.down = false; };
+  const onPointerUp = (event) => {
+    if (!pointer.down) return;
+    const wasClick = !pointer.moved;
+    pointer.down = false;
+    if (!wasClick || currentMode !== 'Exploded' || currentFocus) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNdc, camera);
+    const intersections = raycaster.intersectObjects(root.children, true);
+    const picked = intersections.find((hit) => hit.object.visible && hit.object.userData.componentKey);
+    if (picked?.object?.userData?.componentKey) onPartPick?.(picked.object.userData.componentKey);
+  };
   const onWheel = (event) => { event.preventDefault(); radius += event.deltaY * 0.004; updateCamera(); };
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerUp);
   canvas.addEventListener('pointerleave', onPointerUp);
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
@@ -410,44 +618,27 @@ function makeMotorScene(canvas, onCanvasStatus) {
     renderer.render(scene, camera);
   });
 
-  const setMode = (mode) => {
-    const exploded = mode === 'Exploded';
-    frameGroup.position.x = exploded ? -0.15 : 0;
-    statorGroup.position.x = exploded ? -0.32 : 0;
-    windingGroup.position.x = exploded ? 0.05 : 0;
-    rotorGroup.position.x = exploded ? 0.45 : 0;
-    shaftGroup.position.x = exploded ? 0.55 : 0;
-    endDriveGroup.position.x = exploded ? 0.45 : 0;
-    endFanGroup.position.x = exploded ? -0.45 : 0;
-    fanGroup.position.x = exploded ? -0.9 : 0;
-    terminalGroup.position.y = exploded ? 0.42 : 0;
-    feetGroup.position.y = exploded ? -0.25 : 0;
-    loadGroup.position.x = exploded ? 0.65 : 0;
-    fieldGroup.visible = mode === 'Cutaway';
-    const translucent = mode === 'Cutaway';
-    housingMeshes.forEach((mesh) => {
-      mesh.material.transparent = translucent;
-      mesh.material.opacity = translucent ? (mesh.geometry.type === 'CylinderGeometry' ? 0.12 : 0.18) : 1;
-      mesh.material.depthWrite = !translucent;
-      mesh.material.needsUpdate = true;
+  const setLoadType = (type) => {
+    activeLoadType = type;
+    Object.entries(loadTypeGroups).forEach(([name, group]) => {
+      group.visible = name === type && name !== 'No load';
     });
-    statorGroup.visible = true;
-    windingGroup.visible = mode !== 'Assembled' || true;
-    if (mode === 'Assembled') fieldGroup.visible = false;
-    updateCamera();
   };
-  const setLoadType = (type) => { Object.entries(loadTypeGroups).forEach(([name, group]) => { group.visible = name === type && name !== 'No load'; }); };
   const setOrbitEnabled = (enabled) => { pointer.enabled = enabled; };
-  const resetCamera = () => { theta = 0.62; phi = 1.12; radius = 5.2; updateCamera(); };
+  const resetCamera = () => {
+    if (currentFocus) setFocusPart(currentFocus);
+    else setCamera(cameraPresets[currentMode] || cameraPresets.Assembled);
+  };
   const setSelectedPart = (selected) => {
-    Object.values(parts).flat().forEach((mesh) => {
-      const mat = mesh.material;
-      if (Array.isArray(mat)) return;
-      if (!mesh.userData.originalEmissive) mesh.userData.originalEmissive = mat.emissive?.getHex?.() ?? 0;
-      if (mesh.userData.part === selected) {
-        if (mat.emissive) mat.emissive.set('#1c806e');
-      } else if (mat.emissive) {
-        mat.emissive.setHex(mesh.userData.originalEmissive || 0);
+    root.traverse((object) => {
+      if (!object.isMesh || !object.material || Array.isArray(object.material)) return;
+      if (!Object.prototype.hasOwnProperty.call(object.userData, 'originalEmissive')) {
+        object.userData.originalEmissive = object.material.emissive?.getHex?.() ?? 0;
+      }
+      if (selected && object.userData.componentKey === selected) {
+        if (object.material.emissive) object.material.emissive.set('#1c806e');
+      } else if (object.material.emissive) {
+        object.material.emissive.setHex(object.userData.originalEmissive || 0);
       }
     });
   };
@@ -458,6 +649,7 @@ function makeMotorScene(canvas, onCanvasStatus) {
     canvas.removeEventListener('pointerdown', onPointerDown);
     canvas.removeEventListener('pointermove', onPointerMove);
     canvas.removeEventListener('pointerup', onPointerUp);
+    canvas.removeEventListener('pointercancel', onPointerUp);
     canvas.removeEventListener('pointerleave', onPointerUp);
     canvas.removeEventListener('wheel', onWheel);
     scene.traverse((object) => {
@@ -466,11 +658,11 @@ function makeMotorScene(canvas, onCanvasStatus) {
     });
     renderer.dispose();
   };
-  onCanvasStatus?.({ setMode, setLoadType, setOrbitEnabled, resetCamera, setSelectedPart, setRotorSpeed, dispose, groups });
+  onCanvasStatus?.({ setMode: applyMode, setLoadType, setOrbitEnabled, resetCamera, setSelectedPart, setFocusPart, setRotorSpeed, dispose, groups });
   return dispose;
 }
 
-function MotorViewer({ mode, selectedPart, currentRpm, running, loadType, onSelectPart }) {
+function MotorViewer({ mode, selectedPart, focusedPart, currentRpm, running, loadType, onSelectPart }) {
   const canvasRef = useRef(null);
   const apiRef = useRef(null);
   const [orbitEnabled, setOrbitEnabled] = useState(true);
@@ -481,16 +673,17 @@ function MotorViewer({ mode, selectedPart, currentRpm, running, loadType, onSele
     if (!canvasRef.current) return undefined;
     let dispose;
     try {
-      dispose = makeMotorScene(canvasRef.current, (api) => { apiRef.current = api; });
+      dispose = makeMotorScene(canvasRef.current, (api) => { apiRef.current = api; }, onSelectPart);
     } catch (error) {
       console.error('3D motor viewer failed to initialise:', error);
     }
     return () => { dispose?.(); apiRef.current = null; };
-  }, []);
+  }, [onSelectPart]);
 
   useEffect(() => { apiRef.current?.setMode(mode); }, [mode]);
   useEffect(() => { apiRef.current?.setLoadType(loadType); }, [loadType]);
   useEffect(() => { apiRef.current?.setSelectedPart(selectedPart); }, [selectedPart]);
+  useEffect(() => { apiRef.current?.setFocusPart(focusedPart); }, [focusedPart, mode]);
   useEffect(() => { apiRef.current?.setRotorSpeed(currentRpm, running); }, [currentRpm, running]);
   useEffect(() => {
     const onFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -506,22 +699,46 @@ function MotorViewer({ mode, selectedPart, currentRpm, running, loadType, onSele
     } catch { /* Fullscreen may be blocked by the browser. */ }
   };
 
+  const markerPositions = [
+    ['frame', '01', '71%', '25%'],
+    ['terminal', '02', '69%', '10%'],
+    ['stator', '03', '50%', '19%'],
+    ['windings', '04', '29%', '22%'],
+    ['rotor', '05', '50%', '79%'],
+    ['shaft', '06', '36%', '70%'],
+    ['bearings', '07', '62%', '70%'],
+    ['driveShield', '08', '22%', '81%'],
+    ['nonDriveShield', '09', '66%', '68%'],
+    ['fan', '10', '78%', '78%'],
+    ['fanCowl', '11', '87%', '83%'],
+  ];
+
   return (
     <div className="ims-viewer" ref={viewerBoxRef}>
-      <canvas ref={canvasRef} className="ims-canvas" aria-label="Interactive three-dimensional induction motor. Drag to rotate and use the mouse wheel to zoom." />
+      <canvas ref={canvasRef} className="ims-canvas" aria-label="Interactive three-dimensional induction motor. Drag left or right to rotate in the same direction; use the mouse wheel to zoom. In Exploded mode click a component to isolate it." />
       <div className="ims-viewer-grid-label">3D MOTOR VIEW · DRAG TO ORBIT · SCROLL TO ZOOM</div>
       <div className="ims-viewer-controls">
         <button type="button" className={orbitEnabled ? 'is-active' : ''} title="Toggle orbit interaction" onClick={() => { const next = !orbitEnabled; setOrbitEnabled(next); apiRef.current?.setOrbitEnabled(next); }}><Orbit size={16} /></button>
         <button type="button" title="Reset camera view" onClick={() => apiRef.current?.resetCamera()}><RotateCcw size={16} /></button>
         <button type="button" title={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={toggleFullscreen}><Maximize2 size={16} /></button>
       </div>
-      {mode === 'Exploded' && (
-        <div className="ims-explode-labels">
-          {[['01 Frame', 'Frame'], ['02 Stator', 'Stator core'], ['03 Windings', 'Stator windings U · V · W'], ['04 Rotor', 'Rotor'], ['05 Shaft', 'Rotor shaft'], ['06 Bearings', 'Drive-end bearing'], ['07 Fan', 'Cooling fan']].map(([label, part]) => <button type="button" key={label} className={selectedPart === part ? 'active' : ''} onClick={() => onSelectPart(part)}>{label}</button>)}
+      {mode === 'Exploded' && !focusedPart && (
+        <div className="ims-explode-markers" aria-label="Select an exploded motor component">
+          {markerPositions.map(([key, label, left, top]) => (
+            <button
+              type="button"
+              key={key}
+              className={`ims-explode-marker ${selectedPart === key ? 'active' : ''}`}
+              style={{ left, top }}
+              title={`Open component ${label}`}
+              aria-label={`Open component ${label}`}
+              onClick={() => onSelectPart(key)}
+            >{label}</button>
+          ))}
         </div>
       )}
       {mode === 'Cutaway' && <div className="ims-pole-labels"><span>N</span><span>S</span></div>}
-      <div className="ims-viewer-bottom"><span className="ims-live-dot" /> {running ? 'SIMULATION RUNNING' : 'EDUCATIONAL 3D MODEL'} <span className="ims-viewer-bottom-right">{mode.toUpperCase()} VIEW</span></div>
+      <div className="ims-viewer-bottom"><span className="ims-live-dot" /> {running ? 'SIMULATION RUNNING' : 'EDUCATIONAL 3D MODEL'} <span className="ims-viewer-bottom-right">{focusedPart ? 'COMPONENT DETAIL' : `${mode.toUpperCase()} VIEW`}</span></div>
     </div>
   );
 }
@@ -636,8 +853,8 @@ export default function InductionMotorSimulator() {
   const [elapsed, setElapsed] = useState(0);
   const [hasRun, setHasRun] = useState(false);
   const [selectedMetrics, setSelectedMetrics] = useState(['rpm', 'current']);
-  const [selectedPart, setSelectedPart] = useState('Frame');
-  const [showParts, setShowParts] = useState(false);
+  const [selectedPart, setSelectedPart] = useState('');
+  const [focusedPart, setFocusedPart] = useState(null);
   const [showAssistant, setShowAssistant] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
@@ -654,7 +871,17 @@ export default function InductionMotorSimulator() {
   const visibleSeries = hasRun ? series.slice(0, Math.max(2, currentIndex + 1)) : series;
   const selectedGraphMetrics = GRAPH_METRICS.filter((metric) => selectedMetrics.includes(metric.key));
   const loadDescription = LOAD_TYPES.find((item) => item.name === parameters.loadType)?.description || '';
-  const partDescriptions = { Frame: 'The rigid outer frame supports the stator assembly and transfers mechanical loads to the mounting base.', 'Stator core': 'The laminated steel stator core provides a low-reluctance path for magnetic flux and helps limit eddy-current losses.', 'Stator windings U · V · W': 'Three-phase stator windings carry phase currents and establish the rotating magnetic field.', Rotor: 'The rotor cage develops electromagnetic torque through currents induced by the rotating stator field.', 'Rotor shaft': 'The shaft transmits the developed mechanical torque to the connected load.', 'Drive-end bearing': 'The drive-end bearing supports the shaft and maintains alignment while allowing rotation.', 'Cooling fan': 'The fan moves cooling air over the external motor frame and fins.', 'Cooling fins': 'External fins increase the surface area available for heat transfer.', 'Terminal box': 'The terminal box provides an enclosure for the motor supply connections.', 'Fan cover': 'The fan cover helps protect the cooling fan and guide airflow.' };
+  const selectedComponent = EXPLODED_COMPONENTS.find((item) => item.key === focusedPart) || null;
+  const handleSelectPart = useCallback((partKey) => {
+    setSelectedPart(partKey);
+    setFocusedPart(partKey);
+    setViewMode('Exploded');
+  }, []);
+  const handleShowAllParts = () => {
+    setFocusedPart(null);
+    setSelectedPart('');
+    setViewMode('Exploded');
+  };
   useEffect(() => {
     try {
       const raw = window.location.hash.startsWith('#motor=') ? window.location.hash.slice(7) : '';
@@ -682,7 +909,7 @@ export default function InductionMotorSimulator() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onKey = (event) => { if (event.key === 'Escape') { setShowParts(false); setShowAssistant(false); setShowFeedback(false); } };
+    const onKey = (event) => { if (event.key === 'Escape') { setShowAssistant(false); setShowFeedback(false); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
@@ -748,6 +975,23 @@ export default function InductionMotorSimulator() {
         .ims-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;margin-bottom:19px}.ims-breadcrumb{color:var(--ims-muted);font-size:11px;letter-spacing:.04em;margin-bottom:10px}.ims-head h1{font-size:clamp(23px,2.2vw,31px);line-height:1.15;margin:0;font-weight:800;letter-spacing:-.035em}.ims-subtitle{color:var(--ims-muted);font-size:12px;margin:9px 0 0}.ims-warning-pill{display:flex;align-items:center;gap:7px;background:#372b1b;border:1px solid #76532a;color:#f3bd70;border-radius:7px;padding:9px 12px;font-size:11px;font-weight:700;white-space:nowrap}
         .ims-topline{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}.ims-mode-group{display:flex;gap:5px;background:#101d17;border:1px solid var(--ims-border);border-radius:9px;padding:4px}.ims-mode-group button{border:0;background:transparent;color:var(--ims-muted);padding:9px 15px;border-radius:6px;font-size:12px;font-weight:700}.ims-mode-group button.active{background:#244138;color:#bdf2e5;box-shadow:inset 0 0 0 1px #3b7162}.ims-time-status{color:var(--ims-muted);font-size:11px;display:flex;align-items:center;gap:8px}.ims-time-status strong{color:var(--ims-mint);font-variant-numeric:tabular-nums}
         .ims-main-grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(330px,1fr);gap:20px;align-items:start}.ims-left-col{min-width:0;display:grid;gap:18px}.ims-panel{background:var(--ims-panel);border:1px solid var(--ims-border);border-radius:12px;overflow:hidden}.ims-viewer{height:clamp(370px,48vw,510px);position:relative;overflow:hidden;background:radial-gradient(ellipse at 52% 42%,#1b3028 0%,#0b1713 68%);border:1px solid #304139;border-radius:12px}.ims-canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}.ims-viewer-grid-label{position:absolute;top:15px;left:17px;color:#8da99b;font-size:9px;letter-spacing:.16em;pointer-events:none}.ims-viewer-controls{position:absolute;top:12px;right:12px;display:flex;gap:6px}.ims-viewer-controls button,.ims-icon-button{width:34px;height:33px;border:1px solid #3a5147;border-radius:7px;background:#13221ddd;color:#e1eee6;display:grid;place-items:center}.ims-viewer-controls button.is-active{color:var(--ims-mint);border-color:#5ba994;background:#1c3a31}.ims-viewer-bottom{position:absolute;left:14px;right:14px;bottom:12px;display:flex;align-items:center;gap:7px;color:#9ab0a4;font-size:9px;letter-spacing:.13em;pointer-events:none}.ims-live-dot{width:7px;height:7px;border-radius:50%;background:#70d5ad;box-shadow:0 0 10px #70d5ad}.ims-viewer-bottom-right{margin-left:auto}.ims-explode-labels{position:absolute;left:14px;top:50px;display:grid;gap:5px;max-width:150px}.ims-explode-labels button{font-size:9px;color:#baf0df;background:#17352bdb;border:1px solid #477e68;padding:4px 7px;border-radius:5px;text-align:left}.ims-explode-labels button.active{background:#28604c;border-color:#70cdb9;color:white}.ims-pole-labels{position:absolute;right:18px;bottom:52px;display:grid;gap:6px}.ims-pole-labels span{width:23px;height:23px;display:grid;place-items:center;border-radius:50%;font-size:10px;font-weight:800;color:white;background:#d64750}.ims-pole-labels span+span{background:#367ed0}
+        .ims-explode-markers{position:absolute;inset:0;z-index:4;pointer-events:none}
+        .ims-explode-marker{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;padding:0;border:1px solid #e4eee8;border-radius:50%;display:grid;place-items:center;background:#dce9e1;color:#20332a;font-size:10px;font-weight:850;box-shadow:0 2px 8px #0008;pointer-events:auto;transition:transform .15s ease,background .15s ease,border-color .15s ease}
+        .ims-explode-marker:hover,.ims-explode-marker.active{transform:translate(-50%,-50%) scale(1.14);background:#70cdb9;border-color:#b7f3e4;color:#0b2119}
+        .ims-component-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;padding:15px 16px 17px}
+        .ims-component-group h3{font-size:9px;letter-spacing:.12em;color:#8fa69a;margin:0 0 9px;font-weight:800}
+        .ims-component-list{display:grid;gap:7px}
+        .ims-component-list button{display:flex;align-items:center;gap:9px;min-width:0;text-align:left;padding:6px 7px;border:1px solid transparent;border-radius:7px;background:transparent;color:#e0ebe3;font-size:11px;font-weight:650;line-height:1.35}
+        .ims-component-list button:hover,.ims-component-list button.active{background:#1e382d;border-color:#477665;color:#c7f5e6}
+        .ims-component-number{flex:0 0 22px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#dce9e1;color:#21362b;font-size:10px;font-weight:850}
+        .ims-component-list button.active .ims-component-number{background:#70cdb9;color:#09231a}
+        .ims-part-focus-body{display:flex;align-items:center;gap:14px}
+        .ims-part-focus-number{flex:0 0 36px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#dce9e1;color:#20332a;font-size:14px;font-weight:900}
+        .ims-part-focus-copy{flex:1;min-width:0}
+        .ims-part-focus-copy>span{font-size:9px;letter-spacing:.13em;color:#70cdb9;font-weight:850}
+        .ims-part-focus-copy h3{font-size:14px;margin:4px 0 5px;color:#f1f5f2}
+        .ims-part-focus-copy p{font-size:11px;line-height:1.55;color:#a6b2ac;margin:0}
+        @media(max-width:900px){.ims-component-groups{grid-template-columns:1fr;gap:14px}.ims-part-focus-body{align-items:flex-start;flex-wrap:wrap}.ims-part-focus-copy{flex:1 1 calc(100% - 55px)}}
         .ims-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:13px;background:var(--ims-panel);border:1px solid var(--ims-border);border-radius:10px}.ims-power{display:flex;align-items:center;gap:8px;background:var(--ims-mint);color:#10231d;border:0;border-radius:7px;padding:10px 15px;font-size:12px;font-weight:800}.ims-power.running{background:#d77b65;color:#23140f}.ims-duration{height:36px;background:var(--ims-field);color:var(--ims-text);border:1px solid var(--ims-border);border-radius:7px;padding:0 8px;font-size:11px}.ims-toolbar-spacer{flex:1}.ims-toolbar .ims-icon-button{width:36px;height:36px}.ims-status-text{font-size:10px;color:var(--ims-muted);margin-left:4px}.ims-section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 17px;border-bottom:1px solid #304139}.ims-section-head h2{font-size:15px;margin:0;font-weight:750}.ims-section-head p{font-size:10px;color:var(--ims-muted);margin:5px 0 0}.ims-section-body{padding:16px}.ims-parameter-panel{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;scrollbar-color:#40584c #15231d;scrollbar-width:thin}.ims-param-tabs{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--ims-border)}.ims-param-tabs button{background:transparent;border:0;color:var(--ims-muted);padding:13px 8px;font-size:12px;font-weight:700;border-bottom:2px solid transparent}.ims-param-tabs button.active{color:#eaf7f1;background:#192b23;border-bottom-color:var(--ims-mint)}.ims-tab-intro{color:var(--ims-muted);font-size:11px;line-height:1.5;margin:0 0 15px}.ims-edit-tag{font-size:9px;color:var(--ims-mint);font-weight:800;letter-spacing:.12em}.ims-field{display:block;margin-bottom:12px;min-width:0}.ims-field>span{display:flex;align-items:center;justify-content:space-between;gap:7px;color:#c3d0c9;font-size:10px;margin-bottom:6px}.ims-field>span svg{color:#758b7e}.ims-input-unit{display:flex;align-items:center;background:var(--ims-field);border:1px solid #3a4e43;border-radius:7px;min-width:0}.ims-input-unit input{width:100%;min-width:0;background:transparent;color:#f5faf6;border:0;outline:none;padding:10px 10px;font-size:12px}.ims-input-unit em{font-style:normal;color:var(--ims-muted);font-size:10px;padding:0 10px;white-space:nowrap}.ims-field select{width:100%;background:var(--ims-field);color:var(--ims-text);border:1px solid #3a4e43;border-radius:7px;padding:10px;font-size:11px}.ims-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.ims-range-row{margin:16px 0}.ims-range-heading{display:flex;justify-content:space-between;gap:10px;color:#c3d0c9;font-size:11px;margin-bottom:9px}.ims-range-heading strong{color:var(--ims-mint);font-size:12px} .ims-page input[type=range]{width:100%;accent-color:var(--ims-mint);cursor:pointer}.ims-segment{display:flex;gap:6px;background:#0e1b15;padding:4px;border:1px solid var(--ims-border);border-radius:8px}.ims-segment button{flex:1;background:transparent;color:var(--ims-muted);border:0;padding:8px;border-radius:6px;font-size:11px}.ims-segment button.active{background:#29473b;color:#dff8ed}.ims-warning-card{margin-top:15px;background:#38281c;border:1px solid #87502c;border-radius:8px;padding:12px;color:#f2c08b}.ims-warning-card b{font-size:11px;display:flex;align-items:center;gap:7px}.ims-warning-card ul{padding-left:17px;margin:9px 0 0;font-size:10px;line-height:1.5}.ims-load-option{display:flex;width:100%;text-align:left;gap:10px;align-items:center;border:1px solid #34483e;border-radius:7px;background:#17251e;color:#c4d0c8;padding:9px;margin:6px 0;font-size:11px}.ims-load-option.active{border-color:#70cdb9;background:#213c31;color:#e4fff5}.ims-load-option i{width:7px;height:7px;border-radius:50%;background:#586f62}.ims-load-option.active i{background:var(--ims-mint);box-shadow:0 0 7px var(--ims-mint)}.ims-educational-note{font-size:9px;color:#91a39a;margin-top:14px;border-top:1px solid #304139;padding-top:12px;line-height:1.5}
         .ims-metrics-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.ims-metric-card{background:var(--ims-panel2);border:1px solid #304139;border-radius:8px;padding:13px 12px;min-width:0}.ims-metric-label{display:flex;align-items:center;justify-content:space-between;gap:5px;color:#a6b2ac;font-size:10px;min-height:27px}.ims-metric-label span{display:flex;color:#64796d}.ims-metric-value{font-size:21px;font-weight:800;margin-top:7px;color:var(--metric-color);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.ims-metric-value small{font-size:10px;color:#a6b2ac;font-weight:500}.ims-graph-buttons{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}.ims-graph-buttons button{background:#17251e;color:#9cacA2;border:1px solid #34483e;border-radius:6px;padding:7px 9px;font-size:10px}.ims-graph-buttons button.active{color:#f0f9f4;border-color:var(--metric-color);background:#20382e}.ims-chart-wrap{position:relative;background:#0d1914;border:1px solid #2c4036;border-radius:8px;padding:10px 11px 6px}.ims-chart-toolbar{display:flex;justify-content:space-between;align-items:center;color:#93a69a;font-size:10px;padding:0 2px 6px}.ims-chart{width:100%;display:block;overflow:visible}.ims-chart-legend{display:flex;gap:13px;flex-wrap:wrap;padding:6px 7px 8px;color:#a8b7ae;font-size:10px}.ims-chart-legend span{display:flex;align-items:center;gap:6px}.ims-chart-legend i,.ims-chart-tooltip i{width:7px;height:7px;border-radius:50%;display:inline-block}.ims-chart-tooltip{position:absolute;top:38px;right:20px;z-index:2;background:#1b2a23;border:1px solid #50685a;border-radius:7px;padding:9px 11px;display:grid;gap:5px;min-width:150px;color:#eaf4ed;font-size:10px;pointer-events:none;box-shadow:0 8px 24px #0006}.ims-chart-tooltip span{display:flex;align-items:center;gap:6px;color:#b9c8bf}.ims-warning-text{color:#f4c07f}.ims-floating-assistant{position:fixed;right:24px;bottom:24px;z-index:30;width:52px;height:52px;border:0;border-radius:50%;display:grid;place-items:center;color:white;background:linear-gradient(135deg,#3295ef,#7954db);box-shadow:0 9px 28px #346be888}.ims-popover{position:fixed;right:24px;bottom:88px;z-index:31;width:min(340px,calc(100vw - 32px));padding:16px;background:#17251e;border:1px solid #486254;border-radius:12px;box-shadow:0 18px 55px #0009}.ims-popover h3{margin:0 0 9px;font-size:14px}.ims-popover p{font-size:11px;color:#b5c6bb;line-height:1.6}.ims-modal-backdrop{position:fixed;inset:0;background:#0009;z-index:50;display:grid;place-items:center;padding:20px}.ims-modal{width:min(540px,100%);max-height:85vh;overflow:auto;background:#14221d;border:1px solid #40584c;border-radius:12px;padding:19px;box-shadow:0 22px 70px #000a}.ims-modal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:13px}.ims-modal-head h3{font-size:16px;margin:0}.ims-modal textarea{width:100%;min-height:130px;background:#202d27;color:#f1f5f2;border:1px solid #40584c;border-radius:8px;padding:10px;resize:vertical}.ims-primary-button{border:0;border-radius:7px;background:var(--ims-mint);color:#10231d;padding:10px 14px;font-weight:800;font-size:11px}.ims-secondary-button{border:1px solid #40584c;background:#203128;color:#e4eee7;border-radius:7px;padding:9px 12px;font-size:11px}.ims-notice{font-size:11px;color:#7bd8b9;margin:9px 0}.ims-error{font-size:11px;color:#ff958c;margin:9px 0}.ims-mode-caption{font-size:10px;color:#9eada4;line-height:1.5;margin-top:10px}.ims-chart-section{margin-top:18px}.ims-mode-section{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ims-showparts-btn{border:1px solid #40584c;background:#1c3027;color:#bce9d8;border-radius:7px;padding:8px 11px;font-size:10px;font-weight:700}.ims-link-button{border:0;background:transparent;color:#70cdb9;text-decoration:underline;font-size:9px;padding:0 2px}.ims-bottom-note{font-size:9px;color:#91a39a;margin-top:10px}.ims-parts-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ims-parts-grid button{background:#1a2a22;border:1px solid #3b5145;color:#d2e1d7;border-radius:7px;text-align:left;padding:10px;font-size:11px}.ims-parts-grid button.active{border-color:#70cdb9;color:#aaf0dd}.ims-page select:focus,.ims-page input:focus,.ims-page textarea:focus,.ims-page button:focus-visible{outline:2px solid #70cdb9;outline-offset:2px}
         @media(max-width:1050px){.ims-main-grid{grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr)}.ims-metrics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -762,14 +1006,41 @@ export default function InductionMotorSimulator() {
       </header>
 
       <div className="ims-topline">
-        <div className="ims-mode-section"><div className="ims-mode-group" role="group" aria-label="Motor visualisation mode">{['Assembled', 'Cutaway', 'Exploded'].map((mode) => <button type="button" key={mode} className={viewMode === mode ? 'active' : ''} onClick={() => setViewMode(mode)}>{mode}</button>)}</div><button type="button" className="ims-showparts-btn" onClick={() => setShowParts(true)}>Show all parts</button></div>
+        <div className="ims-mode-section"><div className="ims-mode-group" role="group" aria-label="Motor visualisation mode">{['Assembled', 'Cutaway', 'Exploded'].map((mode) => <button type="button" key={mode} className={viewMode === mode ? 'active' : ''} onClick={() => { setFocusedPart(null); setSelectedPart(''); setViewMode(mode); }}>{mode}</button>)}</div><button type="button" className="ims-showparts-btn" onClick={handleShowAllParts}>Show all parts</button></div>
         <div className="ims-time-status"><span className="ims-live-dot" /> <Clock3 size={14} /> {running ? 'RUNNING' : hasRun ? 'DONE' : 'READY'} <strong>{formatClock(elapsed)} / {formatClock(duration)}</strong> <span>· 1:40 reference timer</span></div>
       </div>
 
       <div className="ims-main-grid">
         <div className="ims-left-col">
-          <MotorViewer mode={viewMode} selectedPart={selectedPart} currentRpm={displayPoint.rpm || 0} running={running} loadType={parameters.loadType} onSelectPart={setSelectedPart} />
-          {viewMode === 'Exploded' && <div className="ims-panel ims-selected-part-card"><div className="ims-section-body"><b style={{ color: '#baf0df', fontSize: 12 }}>{selectedPart}</b><p className="ims-tab-intro" style={{ margin: '6px 0 0' }}>{partDescriptions[selectedPart] || 'Select a numbered component or use Show all parts to inspect its purpose.'}</p></div></div>}
+          <MotorViewer mode={viewMode} selectedPart={selectedPart} focusedPart={focusedPart} currentRpm={displayPoint.rpm || 0} running={running} loadType={parameters.loadType} onSelectPart={handleSelectPart} />
+          {viewMode === 'Exploded' && focusedPart && selectedComponent && (
+            <section className="ims-panel ims-part-focus-card">
+              <div className="ims-section-body ims-part-focus-body">
+                <div className="ims-part-focus-number">{selectedComponent.number}</div>
+                <div className="ims-part-focus-copy"><span>COMPONENT DETAIL</span><h3>{selectedComponent.name}</h3><p>{selectedComponent.description}</p></div>
+                <button type="button" className="ims-showparts-btn" onClick={handleShowAllParts}>Show all parts</button>
+              </div>
+            </section>
+          )}
+          {viewMode === 'Exploded' && !focusedPart && (
+            <section className="ims-panel ims-component-catalog">
+              <div className="ims-section-head"><div><h2>Exploded components</h2><p>Select a component below or click its 3D part to open an isolated close-up.</p></div><span className="ims-edit-tag">11 COMPONENTS</span></div>
+              <div className="ims-component-groups">
+                {['STATOR', 'ROTOR', 'END SHIELDS & COOLING'].map((groupName) => (
+                  <div className="ims-component-group" key={groupName}>
+                    <h3>{groupName}</h3>
+                    <div className="ims-component-list">
+                      {EXPLODED_COMPONENTS.filter((item) => item.group === groupName).map((item) => (
+                        <button type="button" key={item.key} onClick={() => handleSelectPart(item.key)} className={selectedPart === item.key ? 'active' : ''}>
+                          <span className="ims-component-number">{item.number}</span><span>{item.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           <div className="ims-toolbar">
             <button type="button" className={`ims-power ${running ? 'running' : ''}`} onClick={running ? stopSimulation : startSimulation}>{running ? <Pause size={15} /> : <Play size={15} fill="currentColor" />} {running ? 'Pause simulation' : 'Power on'}</button>
             <select className="ims-duration" aria-label="Simulation duration" value={duration} onChange={(event) => { setDuration(number(event.target.value, 15)); setElapsed(0); setHasRun(false); setRunning(false); }}><option value={15}>15 s</option><option value={30}>30 s</option><option value={60}>60 s</option></select>
@@ -844,8 +1115,8 @@ export default function InductionMotorSimulator() {
       <button type="button" className="ims-floating-assistant" title="Open simulator assistant" onClick={() => setShowAssistant((old) => !old)}><Sparkles size={22} /></button>
       {showAssistant && <div className="ims-popover"><div className="ims-modal-head"><h3>Motor learning assistant</h3><button type="button" className="ims-icon-button" onClick={() => setShowAssistant(false)}><X size={15} /></button></div><p><b>Slip:</b> the difference between synchronous speed and rotor speed, divided by synchronous speed.</p><p><b>Torque:</b> the electromagnetic turning effort developed by the motor. It depends on slip, voltage and the motor characteristic.</p><p><b>Starting current:</b> current drawn during acceleration. DOL starting generally has a higher inrush than reduced-voltage methods.</p><p><b>V/Hz:</b> a useful educational indicator. Excessive volts-per-hertz can increase core flux and magnetising current.</p><p>Use the Nameplate, Conditions and Load tabs to explore how the calculated response changes.</p></div>}
 
-      {showParts && <div className="ims-modal-backdrop" onClick={() => setShowParts(false)}><div className="ims-modal" onClick={(event) => event.stopPropagation()}><div className="ims-modal-head"><h3>Motor components</h3><button type="button" className="ims-icon-button" onClick={() => setShowParts(false)}><X size={15} /></button></div><div className="ims-parts-grid">{['Frame', 'Cooling fins', 'Stator core', 'Stator windings U · V · W', 'Rotor', 'Rotor bars', 'Rotor shaft', 'Drive-end shield', 'Drive-end bearing', 'Non-drive-end shield', 'Non-drive-end bearing', 'Cooling fan', 'Fan cover', 'Terminal box', 'Mounting feet', 'North pole', 'South pole'].map((part) => <button type="button" key={part} className={selectedPart === part ? 'active' : ''} onClick={() => { setSelectedPart(part); setViewMode('Exploded'); }}>{part}</button>)}</div></div></div>}
       {showFeedback && <div className="ims-modal-backdrop" onClick={() => setShowFeedback(false)}><div className="ims-modal" onClick={(event) => event.stopPropagation()}><div className="ims-modal-head"><h3>Report a problem or suggestion</h3><button type="button" className="ims-icon-button" onClick={() => setShowFeedback(false)}><X size={15} /></button></div><p className="ims-tab-intro">Describe the issue. The text will be copied so you can send it through your preferred channel.</p><textarea value={feedbackText} onChange={(event) => setFeedbackText(event.target.value)} placeholder="Describe the issue or suggestion…" /><div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}><button type="button" className="ims-secondary-button" onClick={() => setShowFeedback(false)}>Cancel</button><button type="button" className="ims-primary-button" onClick={sendFeedback}>Copy feedback</button></div></div></div>}
     </main>
   );
 }
+
