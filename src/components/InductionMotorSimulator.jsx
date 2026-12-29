@@ -261,12 +261,12 @@ function makeMotorScene(canvas, onCanvasStatus, onPartPick) {
     updateCamera();
   };
   const cameraPresets = {
-    Assembled: { theta: 0.62, phi: 1.12, radius: 5.2, target: [0, 0, 0] },
-    // Looking into the drive end at a shallow diagonal reveals the stator,
-    // windings, rotor, shaft and air gap through the removed casing sector.
-    Cutaway: { theta: 0.46, phi: 1.18, radius: 4.75, target: [0, 0.02, 0] },
-    // The exploded layout is arranged across the screen, not along the motor axis.
-    Exploded: { theta: Math.PI / 2, phi: 1.28, radius: 7.0, target: [0, 0.20, 0] },
+    Assembled: { theta: 2.55, phi: 1.18, radius: 5.6, target: [0, 0, 0] },
+    // A high three-quarter drive-end camera makes the motor axis run diagonally
+    // across the viewer, matching the 45-degree sectional reference.
+    Cutaway: { theta: 0.22, phi: 0.75, radius: 5.15, target: [0, 0.05, 0] },
+    // The exploded layout is arranged as a two-row engineering assembly.
+    Exploded: { theta: Math.PI / 2, phi: 1.28, radius: 6.85, target: [0, 0.20, 0] },
   };
   setCamera(cameraPresets.Assembled);
 
@@ -312,11 +312,15 @@ function makeMotorScene(canvas, onCanvasStatus, onPartPick) {
   const blueDark = new THREE.MeshStandardMaterial({ color: '#10264b', metalness: 0.7, roughness: 0.34 });
   const steel = new THREE.MeshStandardMaterial({ color: '#9ba8aa', metalness: 0.82, roughness: 0.27 });
   const darkSteel = new THREE.MeshStandardMaterial({ color: '#45565a', metalness: 0.85, roughness: 0.34 });
-  const copperA = new THREE.MeshStandardMaterial({ color: '#c8783d', metalness: 0.75, roughness: 0.29, emissive: '#3a1608' });
-  const copperB = new THREE.MeshStandardMaterial({ color: '#b94d46', metalness: 0.72, roughness: 0.3, emissive: '#310707' });
-  const copperC = new THREE.MeshStandardMaterial({ color: '#d4ad3b', metalness: 0.7, roughness: 0.3, emissive: '#342408' });
+  // Three individually identifiable insulated copper phase windings.
+  const copperA = new THREE.MeshStandardMaterial({ color: '#d65b43', metalness: 0.78, roughness: 0.22, emissive: '#35100a' });
+  const copperB = new THREE.MeshStandardMaterial({ color: '#e5b54b', metalness: 0.76, roughness: 0.23, emissive: '#38270a' });
+  const copperC = new THREE.MeshStandardMaterial({ color: '#4d91ce', metalness: 0.76, roughness: 0.23, emissive: '#0c2440' });
+  const slotLiner = new THREE.MeshStandardMaterial({ color: '#202a2b', metalness: 0.25, roughness: 0.72 });
+  const rotorBarMaterial = new THREE.MeshStandardMaterial({ color: '#a77b53', metalness: 0.86, roughness: 0.25 });
+  const laminationEdge = new THREE.MeshStandardMaterial({ color: '#35454b', metalness: 0.88, roughness: 0.3 });
   const rubber = new THREE.MeshStandardMaterial({ color: '#151d20', roughness: 0.78 });
-  const fieldMaterial = new THREE.MeshBasicMaterial({ color: '#70cdb9', transparent: true, opacity: 0.7 });
+  const fieldMaterial = new THREE.MeshBasicMaterial({ color: '#70cdb9', transparent: true, opacity: 0.46 });
   const redMaterial = new THREE.MeshStandardMaterial({ color: '#e44952', emissive: '#7b101b' });
   const cyanMaterial = new THREE.MeshStandardMaterial({ color: '#3d8de0', emissive: '#0d2f64' });
   const cutawayBlue = new THREE.MeshStandardMaterial({ color: '#1b477f', metalness: 0.74, roughness: 0.3, side: THREE.DoubleSide });
@@ -336,69 +340,232 @@ function makeMotorScene(canvas, onCanvasStatus, onPartPick) {
     addMesh(group, new THREE.CylinderGeometry(radiusValue, radiusValue, length, 56, 1), material, [x, y, z], [0, 0, Math.PI / 2], componentKey);
   const partialCylinderX = (group, radiusValue, length, material, x, thetaStart, thetaLength, componentKey = '') =>
     addMesh(group, new THREE.CylinderGeometry(radiusValue, radiusValue, length, 72, 1, true, thetaStart, thetaLength), material, [x, 0, 0], [0, 0, Math.PI / 2], componentKey);
+  const torusX = (group, radiusValue, tube, material, x, componentKey = '') =>
+    addMesh(group, new THREE.TorusGeometry(radiusValue, tube, 10, 64), material, [x, 0, 0], [0, Math.PI / 2, 0], componentKey);
+  const annularRingX = (group, innerRadius, outerRadius, material, x, componentKey = '') =>
+    addMesh(group, new THREE.RingGeometry(innerRadius, outerRadius, 72), material, [x, 0, 0], [0, Math.PI / 2, 0], componentKey);
+  const radialPoint = (radiusValue, angle) => [radiusValue * Math.cos(angle), radiusValue * Math.sin(angle)];
 
   // 1. Main motor frame and full circular cooling fins (assembled view).
   cylinderX(frameGroup, 0.72, 1.82, blue, 0, 0, 0, 'frame');
   for (let i = 0; i < 15; i += 1) {
     const x = -0.77 + i * 0.11;
-    cylinderX(frameGroup, 0.775, 0.035, blueDark, x, 0, 0, 'frame');
+    cylinderX(frameGroup, 0.778, 0.035, blueDark, x, 0, 0, 'frame');
   }
-  // 1. Cutaway shell: a 240-degree casing segment leaves a broad opening
-  // toward the camera, rather than making the complete frame transparent.
-  const cutStart = 1.81;
-  const cutArc = Math.PI * 2 - 2.12;
+  // End collars, mounting bolts and a small metal rating plate make the outside
+  // read more like a manufactured IEC motor rather than a plain cylinder.
+  cylinderX(frameGroup, 0.735, 0.07, blueDark, 0.87, 0, 0, 'frame');
+  cylinderX(frameGroup, 0.735, 0.07, blueDark, -0.87, 0, 0, 'frame');
+  addMesh(frameGroup, new THREE.BoxGeometry(0.48, 0.19, 0.025), steel, [0.02, 0.64, 0.0], [0, 0, 0], 'frame');
+  addMesh(frameGroup, new THREE.BoxGeometry(0.43, 0.145, 0.012), blueDark, [0.02, 0.64, 0.021], [0, 0, 0], 'frame');
+  for (let i = 0; i < 4; i += 1) {
+    addMesh(frameGroup, new THREE.CylinderGeometry(0.018, 0.018, 0.028, 12), steel,
+      [-0.17 + i * 0.12, 0.66, 0.055], [Math.PI / 2, 0, 0], 'frame');
+  }
+
+  // 1. The cutaway is a real open shell sector. Its missing 120-degree sector
+  // is aligned to the oblique drive-end camera, so the copper end turns remain
+  // visible instead of being hidden behind a transparent full housing.
+  const cutStart = 2.40;
+  const cutArc = Math.PI * 2 - 2.08;
   partialCylinderX(cutawayFrameGroup, 0.72, 1.82, cutawayBlue, 0, cutStart, cutArc, 'frame');
   for (let i = 0; i < 15; i += 1) {
     const x = -0.77 + i * 0.11;
     partialCylinderX(cutawayFrameGroup, 0.785, 0.035, cutawayFinBlue, x, cutStart, cutArc, 'frame');
   }
+  // Reinforced raw cut edges on both sides of the removed casing sector.
+  for (const angle of [cutStart, cutStart + cutArc]) {
+    const y = 0.72 * Math.sin(angle);
+    const z = 0.72 * Math.cos(angle);
+    addMesh(cutawayFrameGroup, new THREE.BoxGeometry(1.84, 0.055, 0.055), steel,
+      [0, y, z], [Math.PI / 2 - angle, 0, 0], 'frame');
+  }
 
-  // 3. Laminated stator and inner bore.
-  cylinderX(statorGroup, 0.575, 1.46, darkSteel, 0, 0, 0, 'stator');
-  cylinderX(statorGroup, 0.49, 1.48, rubber, 0, 0, 0, 'stator');
+  // 3. Stator core: a hollow laminated steel barrel, open at both ends.
+  // The repeated narrow steel bands and individual teeth create the stacked
+  // electrical-steel appearance visible in an actual motor cross-section.
+  const outerCoreWall = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.575, 0.575, 1.44, 80, 1, true), darkSteel
+  );
+  outerCoreWall.rotation.z = Math.PI / 2;
+  outerCoreWall.castShadow = true;
+  outerCoreWall.receiveShadow = true;
+  outerCoreWall.userData.componentKey = 'stator';
+  statorGroup.add(outerCoreWall);
+  const innerCoreWall = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.43, 0.43, 1.44, 80, 1, true),
+    new THREE.MeshStandardMaterial({ color: '#68787b', metalness: 0.86, roughness: 0.32, side: THREE.DoubleSide })
+  );
+  innerCoreWall.rotation.z = Math.PI / 2;
+  innerCoreWall.castShadow = true;
+  innerCoreWall.receiveShadow = true;
+  innerCoreWall.userData.componentKey = 'stator';
+  statorGroup.add(innerCoreWall);
+  annularRingX(statorGroup, 0.43, 0.575, steel, -0.72, 'stator');
+  annularRingX(statorGroup, 0.43, 0.575, steel, 0.72, 'stator');
+  for (let i = 0; i < 28; i += 1) {
+    const x = -0.69 + i * (1.38 / 27);
+    torusX(statorGroup, 0.575, 0.0055, laminationEdge, x, 'stator');
+  }
+  // Thirty-six narrow stator teeth are arranged around the bore. The slots
+  // between adjacent teeth carry the insulated U, V and W phase conductors.
+  for (let slot = 0; slot < 36; slot += 1) {
+    const angle = (slot / 36) * Math.PI * 2 + Math.PI / 36;
+    const [y, z] = radialPoint(0.505, angle);
+    addMesh(statorGroup, new THREE.BoxGeometry(1.39, 0.105, 0.047), steel,
+      [0, y, z], [angle, 0, 0], 'stator');
+    const slotAngle = angle - Math.PI / 36;
+    const [linerY, linerZ] = radialPoint(0.502, slotAngle);
+    addMesh(windingGroup, new THREE.BoxGeometry(1.22, 0.018, 0.036), slotLiner,
+      [0, linerY, linerZ], [slotAngle, 0, 0], 'windings');
+  }
 
-  // 4. Three-phase stator windings around the two ends of the stator core.
+  // 4. Three-phase stator winding set. Each slot contains round insulated
+  // conductor strands; each coil has two axial sides joined by formed copper
+  // end turns at both ends of the stator. This creates the visible coil heads
+  // and phase groups seen in a real cutaway motor.
   const coilMaterials = [copperA, copperB, copperC];
-  for (let phase = 0; phase < 3; phase += 1) {
-    for (let side = 0; side < 2; side += 1) {
-      const coil = addMesh(
-        windingGroup,
-        new THREE.TorusGeometry(0.515, 0.055, 14, 56),
-        coilMaterials[phase],
-        [-0.42 + side * 0.84, 0, 0],
-        [0, Math.PI / 2, 0],
-        'windings',
+  for (let slot = 0; slot < 36; slot += 1) {
+    const angle = (slot / 36) * Math.PI * 2;
+    const phase = Math.floor(slot / 3) % 3;
+    const material = coilMaterials[phase];
+    for (let strand = 0; strand < 2; strand += 1) {
+      const radius = 0.446 + strand * 0.027;
+      const [y, z] = radialPoint(radius, angle);
+      cylinderX(windingGroup, 0.0145, 1.40, material, 0, y, z, 'windings');
+    }
+  }
+  // Twelve distributed coils (four groups per phase), each represented by
+  // two insulated turns. Catmull-Rom tube paths form smooth end-turn bundles.
+  for (let coil = 0; coil < 12; coil += 1) {
+    const slotA = coil * 3;
+    const slotB = (slotA + 9) % 36;
+    const angleA = (slotA / 36) * Math.PI * 2;
+    let angleB = (slotB / 36) * Math.PI * 2;
+    while (angleB <= angleA) angleB += Math.PI * 2;
+    const phaseMaterial = coilMaterials[coil % 3];
+    for (let turn = 0; turn < 2; turn += 1) {
+      const offset = turn * 0.027;
+      const slotRadius = 0.446 + offset;
+      const endRadius = 0.585 + (coil % 3) * 0.018 + turn * 0.012;
+      const points = [];
+      const at = (x, radius, angle) => {
+        const [y, z] = radialPoint(radius, angle);
+        return new THREE.Vector3(x, y, z);
+      };
+      points.push(at(-0.73, slotRadius, angleA));
+      points.push(at(0.73, slotRadius, angleA));
+      points.push(at(0.84, endRadius, angleA));
+      for (let step = 1; step <= 7; step += 1) {
+        const angle = angleA + (angleB - angleA) * step / 7;
+        points.push(at(0.84, endRadius, angle));
+      }
+      points.push(at(0.73, slotRadius, angleB));
+      points.push(at(-0.73, slotRadius, angleB));
+      points.push(at(-0.84, endRadius, angleB));
+      for (let step = 1; step <= 7; step += 1) {
+        const angle = angleB - (angleB - angleA) * step / 7;
+        points.push(at(-0.84, endRadius, angle));
+      }
+      const coilCurve = new THREE.CatmullRomCurve3(points, true, 'centripetal');
+      const coilMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(coilCurve, 96, 0.0145, 9, true), phaseMaterial
       );
-      coil.castShadow = true;
+      coilMesh.castShadow = true;
+      coilMesh.receiveShadow = true;
+      coilMesh.userData.componentKey = 'windings';
+      windingGroup.add(coilMesh);
+    }
+  }
+  // Small lacing bands hold each coil head bundle together at the overhang.
+  for (let side of [-1, 1]) {
+    for (let index = 0; index < 12; index += 1) {
+      const angle = (index / 12) * Math.PI * 2;
+      const [y, z] = radialPoint(0.615, angle);
+      addMesh(windingGroup, new THREE.SphereGeometry(0.018, 10, 8), slotLiner,
+        [side * 0.84, y, z], null, 'windings');
     }
   }
 
-  // 5. Squirrel-cage rotor: laminated core, cage bars and end rings.
+  // 5. Squirrel-cage rotor: laminated steel core, skewed aluminium/copper
+  // bars and short-circuit end rings. The fine circumferential seams make the
+  // isolated rotor read as a real stacked rotor core.
   cylinderX(rotorGroup, 0.315, 1.22, steel, 0, 0, 0, 'rotor');
   for (let i = 0; i < 28; i += 1) {
     const angle = (i / 28) * Math.PI * 2;
-    cylinderX(rotorGroup, 0.012, 1.15, copperA, 0, Math.cos(angle) * 0.294, Math.sin(angle) * 0.294, 'rotor');
+    const [y, z] = radialPoint(0.306, angle);
+    const bar = cylinderX(rotorGroup, 0.0095, 1.16, rotorBarMaterial, 0, y, z, 'rotor');
+    bar.rotation.z = Math.PI / 2;
+    bar.rotation.x = angle;
   }
-  cylinderX(rotorGroup, 0.34, 0.055, copperA, 0.61, 0, 0, 'rotor');
-  cylinderX(rotorGroup, 0.34, 0.055, copperA, -0.61, 0, 0, 'rotor');
-
+  for (let i = 0; i < 24; i += 1) {
+    const x = -0.575 + i * (1.15 / 23);
+    torusX(rotorGroup, 0.316, 0.0035, laminationEdge, x, 'rotor');
+  }
+  cylinderX(rotorGroup, 0.337, 0.06, rotorBarMaterial, 0.61, 0, 0, 'rotor');
+  cylinderX(rotorGroup, 0.337, 0.06, rotorBarMaterial, -0.61, 0, 0, 'rotor');
   // 6. Shaft and key.
   cylinderX(shaftGroup, 0.095, 2.75, steel, 0.08, 0, 0, 'shaft');
   addMesh(shaftGroup, new THREE.BoxGeometry(0.19, 0.035, 0.065), copperC, [0.48, 0.09, 0], null, 'shaft');
 
-  // 8–9. End shields and separate bearing groups so each can be isolated.
-  cylinderX(driveShieldGroup, 0.755, 0.16, blue, 1.02, 0, 0, 'driveShield');
-  cylinderX(driveBearingGroup, 0.19, 0.16, steel, 1.14, 0, 0, 'bearings');
-  cylinderX(nonDriveShieldGroup, 0.755, 0.16, blue, -1.02, 0, 0, 'nonDriveShield');
-  cylinderX(nonDriveBearingGroup, 0.19, 0.16, steel, -1.14, 0, 0, 'bearings');
-
-  // 10. Cooling fan and 11. fan cowl are separate exploded components.
-  cylinderX(fanGroup, 0.43, 0.07, darkSteel, -1.43, 0, 0, 'fan');
+  // 8–9. Cast end shields with central bearing housings and fixing bolts.
+  cylinderX(driveShieldGroup, 0.72, 0.15, blue, 1.02, 0, 0, 'driveShield');
+  cylinderX(driveShieldGroup, 0.255, 0.18, blueDark, 1.13, 0, 0, 'driveShield');
+  torusX(driveShieldGroup, 0.68, 0.025, steel, 1.105, 'driveShield');
+  cylinderX(nonDriveShieldGroup, 0.72, 0.15, blue, -1.02, 0, 0, 'nonDriveShield');
+  cylinderX(nonDriveShieldGroup, 0.255, 0.18, blueDark, -1.13, 0, 0, 'nonDriveShield');
+  torusX(nonDriveShieldGroup, 0.68, 0.025, steel, -1.105, 'nonDriveShield');
   for (let i = 0; i < 8; i += 1) {
     const angle = (i / 8) * Math.PI * 2;
-    addMesh(fanGroup, new THREE.BoxGeometry(0.055, 0.47, 0.09), steel, [-1.43, Math.cos(angle) * 0.22, Math.sin(angle) * 0.22], [angle, 0, 0], 'fan');
+    const [y, z] = radialPoint(0.665, angle);
+    addMesh(driveShieldGroup, new THREE.CylinderGeometry(0.026, 0.026, 0.035, 12), steel,
+      [1.112, y, z], [0, 0, Math.PI / 2], 'driveShield');
+    addMesh(nonDriveShieldGroup, new THREE.CylinderGeometry(0.026, 0.026, 0.035, 12), steel,
+      [-1.112, y, z], [0, 0, Math.PI / 2], 'nonDriveShield');
   }
-  cylinderX(fanCoverGroup, 0.49, 0.08, blueDark, -1.59, 0, 0, 'fanCowl');
+  // Bearings are represented by races and individual rolling elements.
+  for (const [group, x] of [[driveBearingGroup, 1.14], [nonDriveBearingGroup, -1.14]]) {
+    torusX(group, 0.172, 0.027, steel, x, 'bearings');
+    torusX(group, 0.105, 0.018, darkSteel, x, 'bearings');
+    torusX(group, 0.137, 0.009, rotorBarMaterial, x, 'bearings');
+    for (let i = 0; i < 10; i += 1) {
+      const angle = (i / 10) * Math.PI * 2;
+      const [y, z] = radialPoint(0.137, angle);
+      addMesh(group, new THREE.SphereGeometry(0.027, 12, 10), steel,
+        [x, y, z], null, 'bearings');
+    }
+  }
+
+  // 10. Rear cooling fan with a central hub and swept-looking radial blades.
+  cylinderX(fanGroup, 0.12, 0.10, darkSteel, -1.43, 0, 0, 'fan');
+  for (let i = 0; i < 10; i += 1) {
+    const angle = (i / 10) * Math.PI * 2;
+    const [y, z] = radialPoint(0.255, angle);
+    addMesh(fanGroup, new THREE.BoxGeometry(0.07, 0.43, 0.095), steel,
+      [-1.43, y, z], [angle, 0, 0.16], 'fan');
+  }
+  torusX(fanGroup, 0.39, 0.025, darkSteel, -1.43, 'fan');
+
+  // 11. Fan cowl: open cylindrical guard with a rim, central hub and radial
+  // grill bars, so the fan can be seen through it in the assembled view.
+  const cowlSide = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.49, 0.49, 0.30, 64, 1, true), blueDark
+  );
+  cowlSide.rotation.z = Math.PI / 2;
+  cowlSide.position.x = -1.62;
+  cowlSide.castShadow = true;
+  cowlSide.receiveShadow = true;
+  cowlSide.userData.componentKey = 'fanCowl';
+  fanCoverGroup.add(cowlSide);
+  torusX(fanCoverGroup, 0.49, 0.035, blue, -1.79, 'fanCowl');
+  torusX(fanCoverGroup, 0.49, 0.025, blue, -1.45, 'fanCowl');
+  cylinderX(fanCoverGroup, 0.105, 0.07, blue, -1.80, 0, 0, 'fanCowl');
+  for (let i = 0; i < 12; i += 1) {
+    const angle = (i / 12) * Math.PI * 2;
+    const [y, z] = radialPoint(0.255, angle);
+    addMesh(fanCoverGroup, new THREE.BoxGeometry(0.045, 0.49, 0.025), steel,
+      [-1.80, y, z], [angle, 0, 0], 'fanCowl');
+  }
 
   // 2. Terminal box, cover and terminal hardware.
   addMesh(terminalGroup, new THREE.BoxGeometry(0.62, 0.34, 0.52), blueDark, [-0.05, 0.87, 0], null, 'terminal');
@@ -512,12 +679,14 @@ function makeMotorScene(canvas, onCanvasStatus, onPartPick) {
       windingGroup.position.set(-1.82, 0.62, 0);
       rotorGroup.position.set(0.02, -0.88, 0);
       shaftGroup.position.set(0.02, -0.88, 0);
-      driveShieldGroup.position.set(0.53, -0.88, 0);
-      nonDriveShieldGroup.position.set(-0.53, -0.88, 0);
-      driveBearingGroup.position.set(-0.14, -0.88, 0);
-      nonDriveBearingGroup.position.set(0.14, -0.88, 0);
-      fanGroup.position.set(-0.87, -0.88, 0);
-      fanCoverGroup.position.set(-1.21, -0.88, 0);
+      // Lower row follows the reference order: drive-end shield, rotor/shaft,
+      // non-drive shield, cooling fan, then fan cowl at the far right.
+      driveShieldGroup.position.set(-2.67, -0.88, 0);
+      nonDriveShieldGroup.position.set(2.67, -0.88, 0);
+      driveBearingGroup.position.set(-2.49, -0.88, 0);
+      nonDriveBearingGroup.position.set(2.49, -0.88, 0);
+      fanGroup.position.set(4.13, -0.88, 0);
+      fanCoverGroup.position.set(5.33, -0.88, 0);
       frameGroup.visible = true;
       cutawayFrameGroup.visible = false;
       feetGroup.visible = true;
@@ -562,7 +731,9 @@ function makeMotorScene(canvas, onCanvasStatus, onPartPick) {
     // Reverse the old horizontal sign: dragging left now rotates the visible
     // model to the left, matching the requested direct-manipulation direction.
     theta += dx * 0.009;
-    phi += dy * 0.009;
+    // Match direct manipulation on both axes: moving the pointer upward
+    // moves the visible motor upward, not downward.
+    phi -= dy * 0.009;
     pointer.x = event.clientX;
     pointer.y = event.clientY;
     updateCamera();
@@ -715,7 +886,7 @@ function MotorViewer({ mode, selectedPart, focusedPart, currentRpm, running, loa
 
   return (
     <div className="ims-viewer" ref={viewerBoxRef}>
-      <canvas ref={canvasRef} className="ims-canvas" aria-label="Interactive three-dimensional induction motor. Drag left or right to rotate in the same direction; use the mouse wheel to zoom. In Exploded mode click a component to isolate it." />
+      <canvas ref={canvasRef} className="ims-canvas" aria-label="Interactive three-dimensional induction motor. Drag in either direction to rotate the motor in the same direction; use the mouse wheel to zoom. In Exploded mode click a component to isolate it." />
       <div className="ims-viewer-grid-label">3D MOTOR VIEW · DRAG TO ORBIT · SCROLL TO ZOOM</div>
       <div className="ims-viewer-controls">
         <button type="button" className={orbitEnabled ? 'is-active' : ''} title="Toggle orbit interaction" onClick={() => { const next = !orbitEnabled; setOrbitEnabled(next); apiRef.current?.setOrbitEnabled(next); }}><Orbit size={16} /></button>
